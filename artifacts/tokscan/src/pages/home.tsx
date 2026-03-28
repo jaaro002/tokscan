@@ -1,0 +1,221 @@
+import { useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { useScrapeTikTok } from "@workspace/api-client-react";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { useToast } from "@/hooks/use-toast";
+import { Loader2, Link2, Sparkles, ChevronRight, Video, FileText, ExternalLink } from "lucide-react";
+
+export default function Home() {
+  const [url, setUrl] = useState("");
+  const { toast } = useToast();
+
+  const { mutate, isPending, data, error } = useScrapeTikTok({
+    mutation: {
+      onSuccess: () => {
+        toast({
+          title: "Scan Complete",
+          description: "Successfully extracted TikTok content.",
+          variant: "success",
+        });
+      },
+      onError: (err: any) => {
+        toast({
+          title: "Scan Failed",
+          description: err?.response?.data?.error || err.message || "Failed to parse TikTok URL",
+          variant: "destructive",
+        });
+      },
+    },
+  });
+
+  const onSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!url.trim()) return;
+    mutate({ data: { url: url.trim() } });
+  };
+
+  return (
+    <div className="min-h-screen relative flex flex-col">
+      {/* Background Ambience */}
+      <div className="fixed inset-0 overflow-hidden pointer-events-none z-0">
+        <div className="absolute top-[-20%] left-[-10%] w-[70%] h-[70%] rounded-full bg-primary/15 blur-[140px] opacity-70 animate-pulse" style={{ animationDuration: '8s' }} />
+        <div className="absolute bottom-[-20%] right-[-10%] w-[70%] h-[70%] rounded-full bg-secondary/15 blur-[140px] opacity-70 animate-pulse" style={{ animationDuration: '12s', animationDelay: '2s' }} />
+      </div>
+
+      <main className="flex-1 w-full max-w-4xl mx-auto px-6 py-20 relative z-10 flex flex-col items-center">
+        
+        {/* Header Section */}
+        <motion.div 
+          initial={{ opacity: 0, y: -20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6, ease: "easeOut" }}
+          className="text-center mb-12"
+        >
+          <div className="inline-flex items-center justify-center p-2 mb-6 rounded-2xl bg-white/5 backdrop-blur-md border border-white/10 shadow-xl">
+            <Sparkles className="w-5 h-5 text-secondary mr-2" />
+            <span className="text-xs font-bold uppercase tracking-widest text-foreground/80 font-display">AI-Powered Extraction</span>
+          </div>
+          <h1 className="text-5xl md:text-7xl font-display font-extrabold tracking-tight mb-4">
+            <span className="text-primary drop-shadow-[0_0_30px_rgba(255,45,85,0.4)]">Tok</span>
+            <span className="text-secondary drop-shadow-[0_0_30px_rgba(105,201,208,0.4)]">Scan</span>
+          </h1>
+          <p className="text-lg md:text-xl text-muted-foreground font-sans tracking-wide uppercase">
+            Paste a link. Get the story.
+          </p>
+        </motion.div>
+
+        {/* Search Form */}
+        <motion.form 
+          initial={{ opacity: 0, scale: 0.95 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.5, delay: 0.1 }}
+          onSubmit={onSubmit} 
+          className="w-full relative group"
+        >
+          <div className="absolute inset-0 bg-gradient-to-r from-primary/20 to-secondary/20 rounded-2xl blur-xl group-focus-within:opacity-100 opacity-50 transition-opacity duration-500" />
+          <div className="relative flex items-center">
+            <div className="absolute left-6 text-muted-foreground">
+              <Link2 className="w-6 h-6" />
+            </div>
+            <Input
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder="https://www.tiktok.com/@user/video/123..."
+              className="pl-16 pr-36 h-16 md:h-20 text-base md:text-lg bg-black/60 border-white/10 focus-visible:border-primary/50 shadow-2xl"
+              disabled={isPending}
+            />
+            <Button
+              type="submit"
+              disabled={!url.trim() || isPending}
+              className="absolute right-2 h-12 md:h-16 px-6 md:px-8 text-base tracking-wide"
+            >
+              {isPending ? (
+                <>
+                  <Loader2 className="w-5 h-5 mr-2 animate-spin" />
+                  Scanning
+                </>
+              ) : (
+                'Scan URL'
+              )}
+            </Button>
+          </div>
+        </motion.form>
+
+        {/* Loading State */}
+        <AnimatePresence mode="wait">
+          {isPending && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              className="w-full mt-16 flex flex-col items-center justify-center space-y-6"
+            >
+              <div className="relative w-24 h-24">
+                <div className="absolute inset-0 border-4 border-primary/20 rounded-full" />
+                <div className="absolute inset-0 border-4 border-primary rounded-full border-t-transparent animate-spin" />
+                <div className="absolute inset-0 flex items-center justify-center">
+                  <Video className="w-8 h-8 text-secondary animate-pulse" />
+                </div>
+              </div>
+              <p className="font-display font-bold text-xl text-primary animate-pulse tracking-widest uppercase">
+                Extracting Magic...
+              </p>
+            </motion.div>
+          )}
+
+          {/* Results State */}
+          {!isPending && data && (
+            <motion.div
+              initial={{ opacity: 0, y: 40 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6, type: "spring", bounce: 0.4 }}
+              className="w-full mt-16 bg-card/60 backdrop-blur-2xl border border-white/10 rounded-3xl p-6 md:p-10 shadow-2xl shadow-black"
+            >
+              
+              <div className="flex flex-col md:flex-row gap-8 items-start">
+                {/* Thumbnail */}
+                {data.thumbnail ? (
+                  <div className="relative group shrink-0">
+                    <div className="absolute inset-0 bg-primary/20 rounded-2xl blur-lg group-hover:bg-primary/40 transition-colors" />
+                    <img 
+                      src={`/api/proxy-image?url=${encodeURIComponent(data.thumbnail)}`} 
+                      alt="TikTok Thumbnail" 
+                      className="relative w-32 h-32 md:w-48 md:h-48 object-cover rounded-2xl border-2 border-white/10 shadow-xl"
+                      onError={(e) => {
+                        // Fallback if proxy fails
+                        (e.target as HTMLImageElement).src = data.thumbnail || '';
+                      }}
+                    />
+                    <a 
+                      href={url} 
+                      target="_blank" 
+                      rel="noopener noreferrer"
+                      className="absolute bottom-3 right-3 bg-black/80 p-2 rounded-lg backdrop-blur hover:bg-primary text-white transition-colors"
+                      title="Open on TikTok"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                    </a>
+                  </div>
+                ) : (
+                  <div className="w-32 h-32 md:w-48 md:h-48 rounded-2xl bg-black/50 border border-white/5 flex items-center justify-center shrink-0">
+                    <Video className="w-12 h-12 text-muted-foreground/50" />
+                  </div>
+                )}
+
+                {/* Meta Info */}
+                <div className="flex flex-col flex-1 gap-4 w-full">
+                  <div>
+                    <h2 className="text-3xl md:text-4xl font-display font-bold text-foreground mb-2 flex items-center gap-3">
+                      {data.author ? `@${data.author}` : "Unknown Creator"}
+                    </h2>
+                    <div className="flex items-center gap-3">
+                      <span className="px-3 py-1 rounded-full bg-secondary/10 border border-secondary/30 text-secondary text-xs font-bold uppercase tracking-wider">
+                        {data.source} source
+                      </span>
+                      {data.title && (
+                        <span className="text-sm text-muted-foreground line-clamp-1">
+                          {data.title}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Summary Block */}
+                  <div className="mt-2 bg-black/40 border border-white/5 rounded-2xl p-6 relative overflow-hidden">
+                    <div className="absolute top-0 left-0 w-1 h-full bg-gradient-to-b from-primary to-secondary" />
+                    <h3 className="flex items-center gap-2 text-sm font-bold text-muted-foreground uppercase tracking-widest mb-3">
+                      <FileText className="w-4 h-4 text-primary" /> AI Summary
+                    </h3>
+                    <p className="text-lg md:text-xl text-foreground/90 leading-relaxed font-sans font-medium">
+                      {data.summary}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Raw Caption Toggle */}
+              {data.rawCaption && (
+                <div className="mt-8 pt-8 border-t border-white/10">
+                  <details className="group cursor-pointer">
+                    <summary className="list-none flex items-center justify-between font-display font-bold text-lg text-foreground hover:text-primary transition-colors">
+                      <span className="flex items-center gap-2">
+                        View Raw Caption & Metadata
+                      </span>
+                      <ChevronRight className="w-5 h-5 group-open:rotate-90 transition-transform duration-300" />
+                    </summary>
+                    <div className="mt-4 bg-black/60 border border-white/5 rounded-xl p-5 overflow-x-auto">
+                      <p className="text-sm text-muted-foreground font-sans whitespace-pre-wrap leading-relaxed">
+                        {data.rawCaption}
+                      </p>
+                    </div>
+                  </details>
+                </div>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </main>
+    </div>
+  );
+}

@@ -1,0 +1,11 @@
+packages:
+  "framer-motion": "For premium micro-interactions, page transitions, and loading states"
+  "clsx": "Utility for constructing className strings conditionally"
+  "tailwind-merge": "Utility function to efficiently merge Tailwind CSS classes"
+  "lucide-react": "Beautiful, consistent icons"
+  "@radix-ui/react-slot": "For composable UI components"
+  "@radix-ui/react-toast": "For accessible toast notifications"
+
+notes:
+  - "The app relies on the existing /api/scrape endpoint provided by the @workspace/api-client-react hook"
+  - "Images are proxied via /api/proxy-image?url=... to bypass CORS restrictions for the TikTok thumbnails"

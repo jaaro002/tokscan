@@ -3,13 +3,15 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: TokScan API specification
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: tokscan
+    description: TikTok scanning operations
 paths:
   /healthz:
     get:
@@ -24,6 +26,37 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /scrape:
+    post:
+      operationId: scrapeTikTok
+      tags: [tokscan]
+      summary: Scrape TikTok URL
+      description: Fetches metadata and content from a TikTok video or slideshow URL
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScrapeRequest"
+      responses:
+        "200":
+          description: Scraped TikTok data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScrapeResponse"
+        "400":
+          description: Invalid URL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: Could not fetch TikTok data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 components:
   schemas:
     HealthStatus:
@@ -33,4 +66,50 @@ components:
           type: string
       required:
         - status
-
+    ScrapeRequest:
+      type: object
+      properties:
+        url:
+          type: string
+          description: TikTok video or slideshow URL
+      required:
+        - url
+    ScrapeResponse:
+      type: object
+      properties:
+        title:
+          type: string
+          nullable: true
+          description: Video title
+        author:
+          type: string
+          nullable: true
+          description: Author/creator username
+        description:
+          type: string
+          nullable: true
+          description: Video description or caption
+        thumbnail:
+          type: string
+          nullable: true
+          description: Thumbnail image URL
+        rawCaption:
+          type: string
+          description: Raw combined caption text
+        source:
+          type: string
+          description: Data source used (oembed or page)
+        summary:
+          type: string
+          description: AI-generated summary of the content
+      required:
+        - rawCaption
+        - source
+        - summary
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
