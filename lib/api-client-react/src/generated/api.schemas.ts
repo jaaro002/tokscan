@@ -29,6 +29,10 @@ export interface ScrapeResponse {
   source: string;
   /** AI-generated summary of the content */
   summary: string;
+  /** Full audio transcript of the video (if available) */
+  transcript?: string | null;
+  /** How the transcript was obtained (whisper or null) */
+  transcriptSource?: string | null;
 }
 
 export interface ErrorResponse {

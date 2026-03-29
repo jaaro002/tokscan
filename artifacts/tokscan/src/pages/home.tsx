@@ -14,6 +14,7 @@ import {
   ExternalLink,
   AlertTriangle,
   Images,
+  Mic,
 } from "lucide-react";
 
 function isSlideshowUrl(url: string): boolean {
@@ -55,11 +56,13 @@ export default function Home() {
   };
 
   const slideshowWarning = isSlideshowUrl(url);
-  const fullText = [data?.description, data?.rawCaption]
+  const transcript = data?.transcript ?? null;
+  const rawCaption = [data?.description, data?.rawCaption]
     .filter(Boolean)
     .join("\n\n")
     .trim();
-  const hasMeaningfulFullText = fullText && fullText !== data?.summary;
+  const hasTranscript = !!transcript && transcript.length > 10;
+  const hasMeaningfulFullText = !!(transcript || rawCaption);
 
   return (
     <div className="min-h-screen relative flex flex-col">
@@ -273,8 +276,17 @@ export default function Home() {
                     className="w-full flex items-center justify-between text-left group"
                   >
                     <span className="flex items-center gap-2 font-display font-bold text-lg text-foreground group-hover:text-primary transition-colors">
-                      <FileText className="w-5 h-5 text-primary" />
-                      Full Caption Text
+                      {hasTranscript ? (
+                        <Mic className="w-5 h-5 text-secondary" />
+                      ) : (
+                        <FileText className="w-5 h-5 text-primary" />
+                      )}
+                      {hasTranscript ? "Full Video Transcript" : "Full Caption Text"}
+                      {hasTranscript && (
+                        <span className="ml-1 px-2 py-0.5 rounded-full bg-secondary/10 border border-secondary/30 text-secondary text-xs font-bold uppercase tracking-wider">
+                          Whisper AI
+                        </span>
+                      )}
                     </span>
                     <motion.div
                       animate={{ rotate: fullTextOpen ? 180 : 0 }}
@@ -294,10 +306,29 @@ export default function Home() {
                         transition={{ duration: 0.3, ease: "easeInOut" }}
                         className="overflow-hidden"
                       >
-                        <div className="mt-4 bg-black/60 border border-white/5 rounded-xl p-5">
-                          <p className="text-sm text-foreground/70 font-sans whitespace-pre-wrap leading-relaxed">
-                            {fullText}
-                          </p>
+                        <div className="mt-4 space-y-4">
+                          {/* Transcript block */}
+                          {hasTranscript && (
+                            <div className="bg-black/60 border border-secondary/20 rounded-xl p-5">
+                              <p className="text-xs font-bold text-secondary uppercase tracking-widest mb-3 flex items-center gap-1.5">
+                                <Mic className="w-3.5 h-3.5" /> Audio Transcript
+                              </p>
+                              <p className="text-sm text-foreground/80 font-sans whitespace-pre-wrap leading-relaxed">
+                                {transcript}
+                              </p>
+                            </div>
+                          )}
+                          {/* Raw caption block */}
+                          {rawCaption && (
+                            <div className="bg-black/60 border border-white/5 rounded-xl p-5">
+                              <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-3 flex items-center gap-1.5">
+                                <FileText className="w-3.5 h-3.5" /> Original Caption
+                              </p>
+                              <p className="text-sm text-foreground/60 font-sans whitespace-pre-wrap leading-relaxed">
+                                {rawCaption}
+                              </p>
+                            </div>
+                          )}
                         </div>
                       </motion.div>
                     )}

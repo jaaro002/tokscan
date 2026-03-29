@@ -31,4 +31,12 @@ export const ScrapeTikTokResponse = zod.object({
   rawCaption: zod.string().describe("Raw combined caption text"),
   source: zod.string().describe("Data source used (oembed or page)"),
   summary: zod.string().describe("AI-generated summary of the content"),
+  transcript: zod
+    .string()
+    .nullish()
+    .describe("Full audio transcript of the video (if available)"),
+  transcriptSource: zod
+    .string()
+    .nullish()
+    .describe("How the transcript was obtained (whisper or null)"),
 });

@@ -102,6 +102,14 @@ components:
         summary:
           type: string
           description: AI-generated summary of the content
+        transcript:
+          type: string
+          nullable: true
+          description: Full audio transcript of the video (if available)
+        transcriptSource:
+          type: string
+          nullable: true
+          description: How the transcript was obtained (whisper or null)
       required:
         - rawCaption
         - source
