@@ -276,12 +276,8 @@ export default function Home() {
                     className="w-full flex items-center justify-between text-left group"
                   >
                     <span className="flex items-center gap-2 font-display font-bold text-lg text-foreground group-hover:text-primary transition-colors">
-                      {hasTranscript ? (
-                        <Mic className="w-5 h-5 text-secondary" />
-                      ) : (
-                        <FileText className="w-5 h-5 text-primary" />
-                      )}
-                      {hasTranscript ? "Full Video Transcript" : "Full Caption Text"}
+                      <Mic className="w-5 h-5 text-secondary" />
+                      Full Video Text
                       {hasTranscript && (
                         <span className="ml-1 px-2 py-0.5 rounded-full bg-secondary/10 border border-secondary/30 text-secondary text-xs font-bold uppercase tracking-wider">
                           Whisper AI
@@ -311,7 +307,7 @@ export default function Home() {
                           {hasTranscript && (
                             <div className="bg-black/60 border border-secondary/20 rounded-xl p-5">
                               <p className="text-xs font-bold text-secondary uppercase tracking-widest mb-3 flex items-center gap-1.5">
-                                <Mic className="w-3.5 h-3.5" /> Audio Transcript
+                                <Mic className="w-3.5 h-3.5" /> Everything Said in This Video
                               </p>
                               <p className="text-sm text-foreground/80 font-sans whitespace-pre-wrap leading-relaxed">
                                 {transcript}
@@ -322,7 +318,7 @@ export default function Home() {
                           {rawCaption && (
                             <div className="bg-black/60 border border-white/5 rounded-xl p-5">
                               <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-3 flex items-center gap-1.5">
-                                <FileText className="w-3.5 h-3.5" /> Original Caption
+                                <FileText className="w-3.5 h-3.5" /> Creator's Caption
                               </p>
                               <p className="text-sm text-foreground/60 font-sans whitespace-pre-wrap leading-relaxed">
                                 {rawCaption}
