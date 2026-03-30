@@ -280,7 +280,7 @@ export default function Home() {
                       Full Video Text
                       {hasTranscript && (
                         <span className="ml-1 px-2 py-0.5 rounded-full bg-secondary/10 border border-secondary/30 text-secondary text-xs font-bold uppercase tracking-wider">
-                          Whisper AI
+                          Auto-Captions
                         </span>
                       )}
                     </span>

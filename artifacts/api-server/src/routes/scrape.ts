@@ -1,12 +1,6 @@
 import { Router, type IRouter } from "express";
 import { ScrapeTikTokBody, ScrapeTikTokResponse } from "@workspace/api-zod";
 import { openai } from "@workspace/integrations-openai-ai-server";
-import { toFile } from "openai";
-import { spawn } from "child_process";
-import { writeFile, unlink, readFile } from "fs/promises";
-import { randomUUID } from "crypto";
-import { tmpdir } from "os";
-import { join } from "path";
 
 const router: IRouter = Router();
 
@@ -17,8 +11,6 @@ const HEADERS = {
   Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
   Referer: "https://www.tiktok.com/",
 };
-
-const MAX_VIDEO_BYTES = 30 * 1024 * 1024; // 30 MB cap
 
 // ── metadata helpers ──────────────────────────────────────────────────────────
 
@@ -35,20 +27,13 @@ async function tryOembed(url: string) {
     const author = data.author_name ?? "";
     const thumb = data.thumbnail_url ?? "";
     if (!title && !author) return null;
-    return {
-      title,
-      author,
-      description: title,
-      thumbnail: thumb,
-      rawCaption: title,
-      source: "oembed",
-    };
+    return { title, author, description: title, thumbnail: thumb, rawCaption: title, source: "oembed" };
   } catch {
     return null;
   }
 }
 
-async function tryPageScrape(url: string) {
+async function fetchPageHtml(url: string): Promise<string | null> {
   try {
     const res = await fetch(url, {
       headers: HEADERS,
@@ -56,171 +41,176 @@ async function tryPageScrape(url: string) {
       redirect: "follow",
     });
     if (!res.ok) return null;
-    const html = await res.text();
-
-    const getMeta = (prop: string): string => {
-      const m =
-        html.match(new RegExp(`<meta[^>]+property=["']${prop}["'][^>]+content=["']([^"']+)["']`, "i")) ||
-        html.match(new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]+property=["']${prop}["']`, "i")) ||
-        html.match(new RegExp(`<meta[^>]+name=["']${prop}["'][^>]+content=["']([^"']+)["']`, "i")) ||
-        html.match(new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]+name=["']${prop}["']`, "i"));
-      return m?.[1]?.trim() ?? "";
-    };
-
-    const title = getMeta("og:title") || getMeta("twitter:title");
-    const description = getMeta("og:description") || getMeta("twitter:description");
-    const thumbnail = getMeta("og:image") || getMeta("twitter:image");
-
-    let author = "";
-    for (const match of html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
-      try {
-        const ld = JSON.parse(match[1] ?? "");
-        if (typeof ld === "object" && ld !== null) {
-          if (typeof ld.author === "object" && ld.author !== null) {
-            author = (ld.author as Record<string, string>).name ?? "";
-          }
-        }
-      } catch { /* ignore */ }
-    }
-    if (!author) {
-      const m = url.match(/tiktok\.com\/@([^/?]+)/);
-      author = m?.[1] ?? "";
-    }
-
-    const raw = [title, description].filter(Boolean).join(" | ");
-    if (!raw) return null;
-
-    return {
-      title: title || null,
-      author: author || null,
-      description: description || null,
-      thumbnail: thumbnail || null,
-      rawCaption: raw,
-      source: "page",
-      _html: html,
-    };
+    return await res.text();
   } catch {
     return null;
   }
 }
 
-// ── video URL extraction ──────────────────────────────────────────────────────
+function parseMetaFromHtml(html: string, url: string) {
+  const getMeta = (prop: string): string => {
+    const m =
+      html.match(new RegExp(`<meta[^>]+property=["']${prop}["'][^>]+content=["']([^"']+)["']`, "i")) ||
+      html.match(new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]+property=["']${prop}["']`, "i")) ||
+      html.match(new RegExp(`<meta[^>]+name=["']${prop}["'][^>]+content=["']([^"']+)["']`, "i")) ||
+      html.match(new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]+name=["']${prop}["']`, "i"));
+    return m?.[1]?.trim() ?? "";
+  };
 
-function extractVideoUrl(html: string): string | null {
-  // TikTok embeds video data in several JSON blobs — try each one
+  const title = getMeta("og:title") || getMeta("twitter:title");
+  const description = getMeta("og:description") || getMeta("twitter:description");
+  const thumbnail = getMeta("og:image") || getMeta("twitter:image");
 
-  // 1. __UNIVERSAL_DATA_FOR_REHYDRATION__ (most common recent format)
-  const universalMatch = html.match(/__UNIVERSAL_DATA_FOR_REHYDRATION__\s*=\s*(\{.+?\})(?=;<\/script>)/s);
-  if (universalMatch) {
+  let author = "";
+  for (const match of html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
     try {
-      const obj = JSON.parse(universalMatch[1]!);
-      const scope = obj?.__DEFAULT_SCOPE__;
-      const detail = scope?.["webapp.video-detail"]?.itemInfo?.itemStruct;
-      const addr = detail?.video?.playAddr || detail?.video?.downloadAddr;
-      if (addr && typeof addr === "string") return decodeURI(addr);
-    } catch { /* continue */ }
-  }
-
-  // 2. SIGI_STATE (older format, still common)
-  const sigiMatch = html.match(/window\["SIGI_STATE"\]\s*=\s*(\{.+?\})(?=;<\/script>)/s) ||
-                    html.match(/SIGI_STATE\s*=\s*(\{.+?\})(?=;<\/script>)/s);
-  if (sigiMatch) {
-    try {
-      const obj = JSON.parse(sigiMatch[1]!);
-      const items = obj?.ItemModule;
-      if (items) {
-        const first = Object.values(items)[0] as any;
-        const addr = first?.video?.playAddr || first?.video?.downloadAddr;
-        if (addr && typeof addr === "string") return decodeURI(addr);
+      const ld = JSON.parse(match[1] ?? "");
+      if (typeof ld === "object" && ld !== null && typeof ld.author === "object" && ld.author !== null) {
+        author = (ld.author as Record<string, string>).name ?? "";
+        break;
       }
-    } catch { /* continue */ }
+    } catch { /* ignore */ }
   }
+  if (!author) {
+    const m = url.match(/tiktok\.com\/@([^/?]+)/);
+    author = m?.[1] ?? "";
+  }
+
+  const raw = [title, description].filter(Boolean).join(" | ");
+  return raw
+    ? { title: title || null, author: author || null, description: description || null, thumbnail: thumbnail || null, rawCaption: raw, source: "page" }
+    : null;
+}
+
+// ── subtitle / transcript extraction ─────────────────────────────────────────
+
+interface SubtitleInfo {
+  Url?: string;
+  url?: string;
+  LanguageCodeName?: string;
+  languageCodeName?: string;
+  Format?: string;
+  format?: string;
+}
+
+/**
+ * Walk any parsed JSON value and collect every subtitleInfos / captionInfos array.
+ * Returns a flat list of all subtitle entries found anywhere in the tree.
+ */
+function collectSubtitleInfos(obj: unknown, depth = 0): SubtitleInfo[] {
+  if (depth > 12 || obj === null || typeof obj !== "object") return [];
+  const results: SubtitleInfo[] = [];
+  if (Array.isArray(obj)) {
+    for (const item of obj) results.push(...collectSubtitleInfos(item, depth + 1));
+  } else {
+    const rec = obj as Record<string, unknown>;
+    for (const key of Object.keys(rec)) {
+      if ((key === "subtitleInfos" || key === "captionInfos") && Array.isArray(rec[key])) {
+        results.push(...(rec[key] as SubtitleInfo[]));
+      } else {
+        results.push(...collectSubtitleInfos(rec[key], depth + 1));
+      }
+    }
+  }
+  return results;
+}
+
+/**
+ * Extract subtitle/caption file URLs from TikTok's embedded page JSON blobs.
+ * Tries all known JSON wrapper patterns and prefers English.
+ */
+function extractSubtitleUrls(html: string): string[] {
+  const jsonBlobs: unknown[] = [];
+
+  // 1. __UNIVERSAL_DATA_FOR_REHYDRATION__
+  const uMatch = html.match(/__UNIVERSAL_DATA_FOR_REHYDRATION__\s*=\s*(\{[\s\S]+?\});\s*<\/script>/);
+  if (uMatch) { try { jsonBlobs.push(JSON.parse(uMatch[1]!)); } catch { /* ignore */ } }
+
+  // 2. SIGI_STATE
+  const sMatch =
+    html.match(/window\["SIGI_STATE"\]\s*=\s*(\{[\s\S]+?\});\s*<\/script>/) ||
+    html.match(/\bSIGI_STATE\b\s*=\s*(\{[\s\S]+?\});\s*<\/script>/);
+  if (sMatch) { try { jsonBlobs.push(JSON.parse(sMatch[1]!)); } catch { /* ignore */ } }
 
   // 3. __NEXT_DATA__
-  const nextMatch = html.match(/<script id="__NEXT_DATA__"[^>]*>(\{.+?\})<\/script>/s);
-  if (nextMatch) {
-    try {
-      const obj = JSON.parse(nextMatch[1]!);
-      const addr =
-        obj?.props?.pageProps?.itemInfo?.itemStruct?.video?.playAddr ||
-        obj?.props?.pageProps?.itemInfo?.itemStruct?.video?.downloadAddr;
-      if (addr && typeof addr === "string") return decodeURI(addr);
-    } catch { /* continue */ }
-  }
+  const nMatch = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]+?)<\/script>/);
+  if (nMatch) { try { jsonBlobs.push(JSON.parse(nMatch[1]!)); } catch { /* ignore */ } }
 
-  // 4. Fallback: search for playAddr anywhere in JSON-like context
-  const addrMatch = html.match(/"playAddr"\s*:\s*"([^"]+)"/);
-  if (addrMatch) {
-    try { return decodeURI(addrMatch[1]!); } catch { /* ignore */ }
-  }
-
-  return null;
-}
-
-// ── audio transcription ───────────────────────────────────────────────────────
-
-async function extractAudioMp3(videoBuffer: Buffer): Promise<Buffer> {
-  const inputPath = join(tmpdir(), `tokscan-in-${randomUUID()}`);
-  const outputPath = join(tmpdir(), `tokscan-out-${randomUUID()}.mp3`);
-  try {
-    await writeFile(inputPath, videoBuffer);
-    await new Promise<void>((resolve, reject) => {
-      const ff = spawn("ffmpeg", [
-        "-i", inputPath,
-        "-vn",                // drop video stream
-        "-acodec", "libmp3lame",
-        "-ar", "16000",       // 16 kHz — sufficient for STT
-        "-ac", "1",           // mono
-        "-q:a", "5",          // moderate quality
-        "-y",
-        outputPath,
-      ]);
-      ff.stderr.on("data", () => {});
-      ff.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg exit ${code}`))));
-      ff.on("error", reject);
-    });
-    return await readFile(outputPath);
-  } finally {
-    await Promise.all([unlink(inputPath).catch(() => {}), unlink(outputPath).catch(() => {})]);
-  }
-}
-
-async function tryTranscribeVideo(videoUrl: string): Promise<string | null> {
-  try {
-    // Download video — stream and cap at MAX_VIDEO_BYTES
-    const res = await fetch(videoUrl, {
-      headers: { ...HEADERS, Range: `bytes=0-${MAX_VIDEO_BYTES - 1}` },
-      signal: AbortSignal.timeout(30_000),
-    });
-    if (!res.ok || !res.body) return null;
-
-    const chunks: Buffer[] = [];
-    let total = 0;
-    const reader = res.body.getReader();
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      chunks.push(Buffer.from(value));
-      total += value.length;
-      if (total >= MAX_VIDEO_BYTES) { reader.cancel(); break; }
+  // 4. Any inline <script> that contains "subtitleInfos"
+  if (jsonBlobs.length === 0 || !html.includes("subtitleInfos")) {
+    for (const m of html.matchAll(/<script[^>]*>([\s\S]{200,}?)<\/script>/gi)) {
+      const chunk = m[1]!;
+      if (!chunk.includes("subtitleInfos") && !chunk.includes("captionInfos")) continue;
+      // Try to extract just the relevant JSON-ish section
+      const inner = chunk.match(/\{[\s\S]+\}/);
+      if (inner) { try { jsonBlobs.push(JSON.parse(inner[0])); } catch { /* ignore */ } }
     }
-    if (chunks.length === 0) return null;
-
-    const videoBuffer = Buffer.concat(chunks);
-    const audioBuffer = await extractAudioMp3(videoBuffer);
-
-    const file = await toFile(audioBuffer, "audio.mp3", { type: "audio/mpeg" });
-    const response = await openai.audio.transcriptions.create({
-      file,
-      model: "gpt-4o-mini-transcribe",
-      response_format: "json",
-    });
-    const text = (response as any).text?.trim();
-    return text && text.length > 10 ? text : null;
-  } catch (err) {
-    console.warn("Transcription failed:", err instanceof Error ? err.message : err);
-    return null;
   }
+
+  const allEntries: SubtitleInfo[] = [];
+  for (const blob of jsonBlobs) allEntries.push(...collectSubtitleInfos(blob));
+
+  if (allEntries.length === 0) return [];
+
+  // Sort: English first, then WebVTT format first
+  const scored = allEntries.map((e) => {
+    const lang = (e.LanguageCodeName ?? e.languageCodeName ?? "").toLowerCase();
+    const fmt = (e.Format ?? e.format ?? "").toLowerCase();
+    const u = e.Url ?? e.url ?? "";
+    if (!u) return null;
+    const langScore = lang.startsWith("eng") ? 0 : lang.startsWith("en") ? 1 : 2;
+    const fmtScore = fmt === "webvtt" ? 0 : 1;
+    return { url: u, score: langScore * 10 + fmtScore };
+  }).filter((x): x is { url: string; score: number } => x !== null);
+
+  scored.sort((a, b) => a.score - b.score);
+  return scored.map((x) => x.url);
+}
+
+/**
+ * Parse a WebVTT or plain-text subtitle file into clean spoken text.
+ */
+function parseVtt(vttText: string): string {
+  return vttText
+    .split("\n")
+    .filter((line) => {
+      const t = line.trim();
+      if (!t) return false;
+      if (t === "WEBVTT") return false;
+      if (/^\d+$/.test(t)) return false;                          // SRT index
+      if (/^\d{2}:\d{2}/.test(t)) return false;                  // timestamp line
+      if (t.startsWith("NOTE") || t.startsWith("STYLE") || t.startsWith("REGION")) return false;
+      return true;
+    })
+    .map((l) => l.replace(/<[^>]+>/g, "").trim())                 // strip inline tags
+    .filter(Boolean)
+    .join(" ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+/**
+ * Try to fetch and parse TikTok's auto-generated subtitle file.
+ * Returns clean spoken text or null.
+ */
+async function tryGetSubtitles(html: string): Promise<string | null> {
+  const urls = extractSubtitleUrls(html);
+  if (urls.length === 0) return null;
+
+  for (const url of urls.slice(0, 3)) {  // try top 3 candidates
+    try {
+      const res = await fetch(url, {
+        headers: { Referer: "https://www.tiktok.com/" },
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!res.ok) continue;
+      const text = await res.text();
+      if (!text || text.length < 20) continue;
+      const parsed = parseVtt(text);
+      if (parsed && parsed.length > 15) return parsed;
+    } catch { /* try next */ }
+  }
+  return null;
 }
 
 // ── summarisation ─────────────────────────────────────────────────────────────
@@ -230,18 +220,18 @@ async function generateSummary(
   author: string | null | undefined,
   transcript: string | null,
 ): Promise<string> {
-  const hasTranscript = transcript && transcript.length > 20;
+  const hasTranscript = !!transcript && transcript.length > 20;
   try {
     const prompt = hasTranscript
-      ? `You are summarising a TikTok video using its audio transcript. Write a clear, engaging summary of what is actually said or shown. Be specific: if it's a list (places, tips, products), enumerate them. If it's news or a story, cover the key points. Use 2–5 sentences or a short bulleted list.
+      ? `You are summarising a TikTok video using its full word-for-word transcript. Write a clear, engaging summary of what is actually said. Be specific: if it mentions a list (places, tips, products, steps), enumerate them. If it's news or a story, cover the key points. Use 2–5 sentences or a short bulleted list where appropriate.
 
 Author: ${author ?? "Unknown"}
-Caption: ${rawCaption}
+Creator's Caption: ${rawCaption}
 Full Transcript:
 ${transcript}
 
 Write the summary now:`
-      : `You are summarising a TikTok video based only on its caption metadata (no transcript was available). Write a clear, engaging summary of what the content is likely about based on the caption. Be informative. 2–4 sentences.
+      : `You are summarising a TikTok video based only on its caption (no transcript was available). Write a clear summary of what the content is likely about. 2–4 sentences.
 
 Author: ${author ?? "Unknown"}
 Caption: ${rawCaption}
@@ -274,55 +264,42 @@ router.post("/scrape", async (req, res) => {
     return;
   }
 
-  // 1. Get page metadata (oEmbed first, then page scrape)
-  const oembedData = await tryOembed(url);
-  const pageData = oembedData ? null : await tryPageScrape(url);
-  const data = oembedData ?? pageData;
+  // 1. Always fetch the full page HTML — needed for both metadata and subtitles
+  const html = await fetchPageHtml(url);
 
-  if (!data) {
+  // 2. Get metadata: oEmbed first (faster), fall back to parsing the page HTML
+  const oembedData = await tryOembed(url);
+  const pageMetadata = oembedData ?? (html ? parseMetaFromHtml(html, url) : null);
+
+  if (!pageMetadata) {
     res.status(502).json({
       error: "Could not fetch TikTok metadata. The video may be private or unavailable.",
     });
     return;
   }
 
-  // 2. Try to transcribe — extract video URL from page HTML
+  // 3. Extract transcript from auto-generated subtitle file (primary strategy)
   let transcript: string | null = null;
-  const html = (pageData as any)?._html ?? null;
-  
-  // If we only got oEmbed data, fetch the page anyway to extract the video URL
-  let pageHtml = html;
-  if (!pageHtml) {
-    try {
-      const pageRes = await fetch(url, {
-        headers: HEADERS,
-        signal: AbortSignal.timeout(15_000),
-        redirect: "follow",
-      });
-      if (pageRes.ok) pageHtml = await pageRes.text();
-    } catch { /* ignore */ }
+  let transcriptSource: string | null = null;
+
+  if (html) {
+    transcript = await tryGetSubtitles(html);
+    if (transcript) transcriptSource = "subtitles";
   }
 
-  if (pageHtml) {
-    const videoUrl = extractVideoUrl(pageHtml);
-    if (videoUrl) {
-      transcript = await tryTranscribeVideo(videoUrl);
-    }
-  }
-
-  // 3. Generate AI summary (uses transcript when available)
-  const summary = await generateSummary(data.rawCaption, data.author, transcript);
+  // 4. Generate AI summary — uses full transcript when available
+  const summary = await generateSummary(pageMetadata.rawCaption, pageMetadata.author, transcript);
 
   const response = ScrapeTikTokResponse.parse({
-    title: data.title,
-    author: data.author,
-    description: data.description,
-    thumbnail: data.thumbnail,
-    rawCaption: data.rawCaption,
-    source: data.source,
+    title: pageMetadata.title,
+    author: pageMetadata.author,
+    description: pageMetadata.description,
+    thumbnail: pageMetadata.thumbnail,
+    rawCaption: pageMetadata.rawCaption,
+    source: pageMetadata.source,
     summary,
     transcript: transcript ?? null,
-    transcriptSource: transcript ? "whisper" : null,
+    transcriptSource: transcriptSource ?? null,
   });
 
   res.json(response);
