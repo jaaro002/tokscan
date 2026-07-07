@@ -1,8 +1,6 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useScrapeTikTok } from "@workspace/api-client-react";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import {
   Loader2,
@@ -15,6 +13,7 @@ import {
   AlertTriangle,
   Images,
   Mic,
+  History,
 } from "lucide-react";
 
 function isSlideshowUrl(url: string): boolean {
@@ -31,14 +30,13 @@ export default function Home() {
       onSuccess: () => {
         setFullTextOpen(false);
         toast({
-          title: "Scan Complete",
+          title: "Extraction Complete",
           description: "Successfully extracted TikTok content.",
-          variant: "success" as any,
         });
       },
       onError: (err: any) => {
         toast({
-          title: "Scan Failed",
+          title: "Extraction Failed",
           description:
             err?.response?.data?.error ||
             err.message ||
@@ -65,276 +63,422 @@ export default function Home() {
   const hasMeaningfulFullText = !!(transcript || rawCaption);
 
   return (
-    <div className="min-h-screen relative flex flex-col">
-      {/* Background Ambience */}
+    <div className="min-h-screen relative flex flex-col" style={{ backgroundColor: "#0a0a0f" }}>
+      {/* Background — single centered teal radial glow at top */}
       <div className="fixed inset-0 overflow-hidden pointer-events-none z-0">
         <div
-          className="absolute top-[-20%] left-[-10%] w-[70%] h-[70%] rounded-full bg-primary/15 blur-[140px] opacity-70 animate-pulse"
-          style={{ animationDuration: "8s" }}
-        />
-        <div
-          className="absolute bottom-[-20%] right-[-10%] w-[70%] h-[70%] rounded-full bg-secondary/15 blur-[140px] opacity-70 animate-pulse"
-          style={{ animationDuration: "12s", animationDelay: "2s" }}
+          style={{
+            position: "absolute",
+            top: "-15%",
+            left: "50%",
+            transform: "translateX(-50%)",
+            width: "80%",
+            height: "60%",
+            borderRadius: "50%",
+            background: "radial-gradient(ellipse at center, rgba(0,180,170,0.18) 0%, rgba(0,130,120,0.08) 40%, transparent 70%)",
+            filter: "blur(60px)",
+          }}
         />
       </div>
 
-      <main className="flex-1 w-full max-w-4xl mx-auto px-6 py-20 relative z-10 flex flex-col items-center">
-        {/* Header Section */}
+      <main className="flex-1 w-full max-w-3xl mx-auto px-6 py-24 relative z-10 flex flex-col items-center">
+
+        {/* Hero Section */}
         <motion.div
-          initial={{ opacity: 0, y: -20 }}
+          initial={{ opacity: 0, y: -24 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, ease: "easeOut" }}
-          className="text-center mb-12"
+          transition={{ duration: 0.7, ease: "easeOut" }}
+          className="text-center mb-14"
         >
-          <div className="inline-flex items-center justify-center p-2 mb-6 rounded-2xl bg-white/5 backdrop-blur-md border border-white/10 shadow-xl">
-            <Sparkles className="w-5 h-5 text-secondary mr-2" />
-            <span className="text-xs font-bold uppercase tracking-widest text-foreground/80 font-display">
-              AI-Powered Extraction
+          {/* Badge pill */}
+          <div className="inline-flex items-center gap-2 px-4 py-2 mb-8 rounded-full border"
+            style={{
+              background: "rgba(0,212,200,0.06)",
+              borderColor: "rgba(0,212,200,0.2)",
+            }}
+          >
+            <Sparkles className="w-3.5 h-3.5" style={{ color: "#00d4c8" }} />
+            <span className="text-xs font-semibold uppercase tracking-widest" style={{ color: "#00d4c8", fontFamily: "Inter, sans-serif" }}>
+              AI Powered Extraction
             </span>
           </div>
-          <h1 className="text-5xl md:text-7xl font-display font-extrabold tracking-tight mb-4">
-            <span className="text-primary drop-shadow-[0_0_30px_rgba(255,45,85,0.4)]">
-              Tok
-            </span>
-            <span className="text-secondary drop-shadow-[0_0_30px_rgba(105,201,208,0.4)]">
-              Scan
+
+          {/* Headline */}
+          <h1 className="font-display font-extrabold tracking-tight leading-tight mb-5">
+            <span className="block text-white" style={{ fontSize: "clamp(2rem, 5.5vw, 3.5rem)", whiteSpace: "nowrap" }}>Don't watch it.</span>
+            <span className="block" style={{ fontSize: "clamp(2rem, 5.5vw, 3.5rem)", whiteSpace: "nowrap" }}>
+              <span style={{ color: "#00d4c8" }}>Summarize</span>
+              {" "}
+              <span style={{ color: "#ff6b6b" }}>it.</span>
             </span>
           </h1>
-          <p className="text-lg md:text-xl text-muted-foreground font-sans tracking-wide uppercase">
-            Paste a link. Get the story.
+
+          {/* Subheadline */}
+          <p style={{ color: "rgba(255,255,255,0.45)", fontSize: "1.05rem", fontWeight: 400 }}>
+            Paste any TikTok link — get the full story in seconds.
           </p>
         </motion.div>
 
-        {/* Search Form */}
+        {/* URL Input Bar */}
         <motion.form
-          initial={{ opacity: 0, scale: 0.95 }}
+          initial={{ opacity: 0, scale: 0.97 }}
           animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.5, delay: 0.1 }}
+          transition={{ duration: 0.5, delay: 0.15 }}
           onSubmit={onSubmit}
-          className="w-full relative group"
+          className="w-full mb-4"
         >
-          <div className="absolute inset-0 bg-gradient-to-r from-primary/20 to-secondary/20 rounded-2xl blur-xl group-focus-within:opacity-100 opacity-50 transition-opacity duration-500" />
-          <div className="relative flex items-center">
-            <div className="absolute left-6 text-muted-foreground">
-              <Link2 className="w-6 h-6" />
+          <div
+            className="relative flex items-center w-full"
+            style={{
+              background: "rgba(255,255,255,0.04)",
+              border: "1px solid rgba(255,255,255,0.09)",
+              borderRadius: "9999px",
+              backdropFilter: "blur(12px)",
+              boxShadow: "0 0 0 0 transparent",
+              transition: "box-shadow 0.25s",
+            }}
+            onFocusCapture={(e) => {
+              (e.currentTarget as HTMLDivElement).style.boxShadow = "0 0 0 2px rgba(0,212,200,0.35)";
+              (e.currentTarget as HTMLDivElement).style.borderColor = "rgba(0,212,200,0.4)";
+            }}
+            onBlurCapture={(e) => {
+              (e.currentTarget as HTMLDivElement).style.boxShadow = "0 0 0 0 transparent";
+              (e.currentTarget as HTMLDivElement).style.borderColor = "rgba(255,255,255,0.09)";
+            }}
+          >
+            <div className="absolute left-6 flex items-center pointer-events-none">
+              <Link2 className="w-5 h-5" style={{ color: "rgba(255,255,255,0.3)" }} />
             </div>
-            <Input
+            <input
+              type="url"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               placeholder="https://www.tiktok.com/@user/video/123..."
-              className="pl-16 pr-36 h-16 md:h-20 text-base md:text-lg bg-black/60 border-white/10 focus-visible:border-primary/50 shadow-2xl"
               disabled={isPending}
+              style={{
+                flex: 1,
+                background: "transparent",
+                border: "none",
+                outline: "none",
+                paddingLeft: "3.25rem",
+                paddingRight: "9rem",
+                paddingTop: "1.15rem",
+                paddingBottom: "1.15rem",
+                fontSize: "0.95rem",
+                color: "rgba(255,255,255,0.85)",
+                fontFamily: "Inter, sans-serif",
+              }}
             />
-            <Button
+            <button
               type="submit"
               disabled={!url.trim() || isPending}
-              className="absolute right-2 h-12 md:h-16 px-6 md:px-8 text-base tracking-wide"
+              style={{
+                position: "absolute",
+                right: "0.35rem",
+                height: "calc(100% - 0.7rem)",
+                padding: "0 1.6rem",
+                borderRadius: "9999px",
+                background: isPending || !url.trim()
+                  ? "rgba(255,107,107,0.35)"
+                  : "linear-gradient(135deg, #ff6b6b 0%, #ff4757 100%)",
+                border: "none",
+                color: "white",
+                fontWeight: 600,
+                fontSize: "0.9rem",
+                fontFamily: "Inter, sans-serif",
+                cursor: !url.trim() || isPending ? "not-allowed" : "pointer",
+                display: "flex",
+                alignItems: "center",
+                gap: "0.5rem",
+                transition: "opacity 0.2s",
+                letterSpacing: "0.01em",
+                whiteSpace: "nowrap",
+              }}
             >
               {isPending ? (
                 <>
-                  <Loader2 className="w-5 h-5 mr-2 animate-spin" />
-                  Scanning
+                  <Loader2 style={{ width: 16, height: 16, animation: "spin 1s linear infinite" }} />
+                  Extracting…
                 </>
               ) : (
-                "Scan URL"
+                "Summarize"
               )}
-            </Button>
+            </button>
           </div>
         </motion.form>
 
-        {/* Slideshow warning — shown when URL looks like a photo/carousel post */}
+        {/* Slideshow warning */}
         <AnimatePresence>
           {slideshowWarning && (
             <motion.div
-              initial={{ opacity: 0, y: -8, height: 0 }}
+              initial={{ opacity: 0, y: -6, height: 0 }}
               animate={{ opacity: 1, y: 0, height: "auto" }}
-              exit={{ opacity: 0, y: -8, height: 0 }}
-              transition={{ duration: 0.25 }}
-              className="w-full mt-4 overflow-hidden"
+              exit={{ opacity: 0, y: -6, height: 0 }}
+              transition={{ duration: 0.22 }}
+              className="w-full mb-3 overflow-hidden"
             >
-              <div className="flex items-start gap-3 px-5 py-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300">
-                <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
-                <div className="text-sm leading-relaxed">
-                  <span className="font-bold">Slideshow / carousel post detected.</span>{" "}
-                  TikTok does not expose individual slide text via public metadata, so the summary will be based on the overall caption only — not each slide's content. Results may be limited.
-                </div>
+              <div className="flex items-start gap-3 px-5 py-4 rounded-2xl"
+                style={{ background: "rgba(251,191,36,0.08)", border: "1px solid rgba(251,191,36,0.25)", color: "rgba(251,191,36,0.9)" }}
+              >
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                <p className="text-sm leading-relaxed">
+                  <strong>Slideshow detected.</strong> Results are based on the caption only — individual slide text is not accessible.
+                </p>
               </div>
             </motion.div>
           )}
         </AnimatePresence>
 
-        {/* Hint text below input */}
+        {/* Hint */}
         <motion.p
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          transition={{ delay: 0.3 }}
-          className="mt-3 text-xs text-muted-foreground/60 flex items-center gap-1.5"
+          transition={{ delay: 0.35 }}
+          className="flex items-center gap-2 text-xs mb-16"
+          style={{ color: "rgba(255,255,255,0.25)" }}
         >
           <Video className="w-3.5 h-3.5" />
-          Works best with video posts &nbsp;·&nbsp;
+          Works best with video posts
+          <span style={{ color: "rgba(255,255,255,0.15)" }}>·</span>
           <Images className="w-3.5 h-3.5" />
-          Carousel/slideshow results may be limited
+          Carousels may have limited results
         </motion.p>
 
         {/* Loading State */}
         <AnimatePresence mode="wait">
           {isPending && (
             <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: "auto" }}
-              exit={{ opacity: 0, height: 0 }}
-              className="w-full mt-16 flex flex-col items-center justify-center space-y-6"
+              key="loading"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="w-full flex flex-col items-center gap-6 py-12"
             >
-              <div className="relative w-24 h-24">
-                <div className="absolute inset-0 border-4 border-primary/20 rounded-full" />
-                <div className="absolute inset-0 border-4 border-primary rounded-full border-t-transparent animate-spin" />
+              <div className="relative w-20 h-20">
+                <div className="absolute inset-0 rounded-full" style={{ border: "2px solid rgba(0,212,200,0.12)" }} />
+                <div
+                  className="absolute inset-0 rounded-full"
+                  style={{
+                    border: "2px solid transparent",
+                    borderTopColor: "#00d4c8",
+                    animation: "spin 0.9s linear infinite",
+                  }}
+                />
                 <div className="absolute inset-0 flex items-center justify-center">
-                  <Video className="w-8 h-8 text-secondary animate-pulse" />
+                  <Sparkles className="w-7 h-7" style={{ color: "#00d4c8", opacity: 0.8 }} />
                 </div>
               </div>
-              <p className="font-display font-bold text-xl text-primary animate-pulse tracking-widest uppercase">
-                Extracting Magic...
+              <p className="font-display font-bold text-lg uppercase tracking-widest" style={{ color: "#00d4c8" }}>
+                Extracting…
               </p>
             </motion.div>
           )}
 
-          {/* Results State */}
+          {/* Results */}
           {!isPending && data && (
             <motion.div
-              initial={{ opacity: 0, y: 40 }}
+              key="results"
+              initial={{ opacity: 0, y: 30 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, type: "spring", bounce: 0.4 }}
-              className="w-full mt-16 bg-card/60 backdrop-blur-2xl border border-white/10 rounded-3xl p-6 md:p-10 shadow-2xl shadow-black"
+              transition={{ duration: 0.55, type: "spring", bounce: 0.3 }}
+              className="w-full"
             >
-              <div className="flex flex-col md:flex-row gap-8 items-start">
-                {/* Thumbnail */}
-                {data.thumbnail ? (
-                  <div className="relative group shrink-0">
-                    <div className="absolute inset-0 bg-primary/20 rounded-2xl blur-lg group-hover:bg-primary/40 transition-colors" />
-                    <img
-                      src={`/api/proxy-image?url=${encodeURIComponent(data.thumbnail)}`}
-                      alt="TikTok Thumbnail"
-                      className="relative w-32 h-32 md:w-48 md:h-48 object-cover rounded-2xl border-2 border-white/10 shadow-xl"
-                      onError={(e) => {
-                        (e.target as HTMLImageElement).src =
-                          data.thumbnail || "";
-                      }}
-                    />
-                    <a
-                      href={url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="absolute bottom-3 right-3 bg-black/80 p-2 rounded-lg backdrop-blur hover:bg-primary text-white transition-colors"
-                      title="Open on TikTok"
-                    >
-                      <ExternalLink className="w-4 h-4" />
-                    </a>
-                  </div>
-                ) : (
-                  <div className="w-32 h-32 md:w-48 md:h-48 rounded-2xl bg-black/50 border border-white/5 flex items-center justify-center shrink-0">
-                    <Video className="w-12 h-12 text-muted-foreground/50" />
-                  </div>
-                )}
-
-                {/* Meta Info */}
-                <div className="flex flex-col flex-1 gap-4 w-full">
-                  <div>
-                    <h2 className="text-3xl md:text-4xl font-display font-bold text-foreground mb-2">
-                      {data.author ? `@${data.author}` : "Unknown Creator"}
-                    </h2>
-                    <div className="flex items-center gap-3 flex-wrap">
-                      <span className="px-3 py-1 rounded-full bg-secondary/10 border border-secondary/30 text-secondary text-xs font-bold uppercase tracking-wider">
-                        {data.source} source
-                      </span>
-                      {data.title && (
-                        <span className="text-sm text-muted-foreground line-clamp-1">
-                          {data.title}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Summary Block */}
-                  <div className="mt-2 bg-black/40 border border-white/5 rounded-2xl p-6 relative overflow-hidden">
-                    <div className="absolute top-0 left-0 w-1 h-full bg-gradient-to-b from-primary to-secondary" />
-                    <h3 className="flex items-center gap-2 text-sm font-bold text-muted-foreground uppercase tracking-widest mb-3">
-                      <FileText className="w-4 h-4 text-primary" /> AI Summary
-                    </h3>
-                    <p className="text-lg md:text-xl text-foreground/90 leading-relaxed font-sans font-medium">
-                      {data.summary}
-                    </p>
-                  </div>
-                </div>
+              {/* Section label */}
+              <div className="flex items-center gap-2 mb-5">
+                <History className="w-4 h-4" style={{ color: "rgba(255,255,255,0.35)" }} />
+                <span className="text-xs font-semibold uppercase tracking-widest" style={{ color: "rgba(255,255,255,0.35)" }}>
+                  Extraction Result
+                </span>
               </div>
 
-              {/* Full Text Expand */}
-              {hasMeaningfulFullText && (
-                <div className="mt-8 pt-8 border-t border-white/10">
-                  <button
-                    type="button"
-                    onClick={() => setFullTextOpen((v) => !v)}
-                    className="w-full flex items-center justify-between text-left group"
-                  >
-                    <span className="flex items-center gap-2 font-display font-bold text-lg text-foreground group-hover:text-primary transition-colors">
-                      <Mic className="w-5 h-5 text-secondary" />
-                      Full Video Text
-                      {hasTranscript && (
-                        <span className="ml-1 px-2 py-0.5 rounded-full bg-secondary/10 border border-secondary/30 text-secondary text-xs font-bold uppercase tracking-wider">
-                          Auto-Captions
-                        </span>
-                      )}
-                    </span>
-                    <motion.div
-                      animate={{ rotate: fullTextOpen ? 180 : 0 }}
-                      transition={{ duration: 0.25 }}
-                    >
-                      <ChevronDown className="w-5 h-5 text-muted-foreground group-hover:text-primary transition-colors" />
-                    </motion.div>
-                  </button>
-
-                  <AnimatePresence initial={false}>
-                    {fullTextOpen && (
-                      <motion.div
-                        key="full-text"
-                        initial={{ opacity: 0, height: 0 }}
-                        animate={{ opacity: 1, height: "auto" }}
-                        exit={{ opacity: 0, height: 0 }}
-                        transition={{ duration: 0.3, ease: "easeInOut" }}
-                        className="overflow-hidden"
+              {/* Result card */}
+              <div
+                className="w-full rounded-2xl p-6 md:p-8"
+                style={{
+                  background: "rgba(255,255,255,0.035)",
+                  border: "1px solid rgba(255,255,255,0.07)",
+                  backdropFilter: "blur(20px)",
+                }}
+              >
+                <div className="flex flex-col md:flex-row gap-7 items-start">
+                  {/* Thumbnail */}
+                  {data.thumbnail ? (
+                    <div className="relative shrink-0 group">
+                      <img
+                        src={`/api/proxy-image?url=${encodeURIComponent(data.thumbnail)}`}
+                        alt="TikTok Thumbnail"
+                        className="w-28 h-28 md:w-40 md:h-40 object-cover rounded-xl"
+                        style={{ border: "1px solid rgba(255,255,255,0.08)" }}
+                        onError={(e) => { (e.target as HTMLImageElement).src = data.thumbnail || ""; }}
+                      />
+                      <a
+                        href={url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="absolute bottom-2 right-2 p-1.5 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity"
+                        style={{ background: "rgba(0,0,0,0.75)" }}
+                        title="Open on TikTok"
                       >
-                        <div className="mt-4 space-y-4">
-                          {/* Transcript block */}
-                          {hasTranscript && (
-                            <div className="bg-black/60 border border-secondary/20 rounded-xl p-5">
-                              <p className="text-xs font-bold text-secondary uppercase tracking-widest mb-3 flex items-center gap-1.5">
-                                <Mic className="w-3.5 h-3.5" /> Everything Said in This Video
-                              </p>
-                              <p className="text-sm text-foreground/80 font-sans whitespace-pre-wrap leading-relaxed">
-                                {transcript}
-                              </p>
-                            </div>
-                          )}
-                          {/* Raw caption block */}
-                          {rawCaption && (
-                            <div className="bg-black/60 border border-white/5 rounded-xl p-5">
-                              <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-3 flex items-center gap-1.5">
-                                <FileText className="w-3.5 h-3.5" /> Creator's Caption
-                              </p>
-                              <p className="text-sm text-foreground/60 font-sans whitespace-pre-wrap leading-relaxed">
-                                {rawCaption}
-                              </p>
-                            </div>
-                          )}
-                        </div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
+                        <ExternalLink className="w-3.5 h-3.5 text-white" />
+                      </a>
+                    </div>
+                  ) : (
+                    <div
+                      className="w-28 h-28 md:w-40 md:h-40 rounded-xl flex items-center justify-center shrink-0"
+                      style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.06)" }}
+                    >
+                      <Video className="w-10 h-10" style={{ color: "rgba(255,255,255,0.2)" }} />
+                    </div>
+                  )}
+
+                  {/* Meta + Summary */}
+                  <div className="flex flex-col flex-1 gap-5 min-w-0">
+                    <div>
+                      <h2 className="font-display font-bold text-white mb-1.5" style={{ fontSize: "1.45rem" }}>
+                        {data.author ? `@${data.author}` : "Unknown Creator"}
+                      </h2>
+                      {data.title && (
+                        <p className="text-sm line-clamp-1" style={{ color: "rgba(255,255,255,0.4)" }}>
+                          {data.title}
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Summary block */}
+                    <div
+                      className="relative rounded-xl p-5 overflow-hidden"
+                      style={{
+                        background: "rgba(0,0,0,0.35)",
+                        border: "1px solid rgba(255,255,255,0.05)",
+                      }}
+                    >
+                      {/* Left accent bar */}
+                      <div
+                        className="absolute top-0 left-0 w-[3px] h-full rounded-l-xl"
+                        style={{ background: "linear-gradient(180deg, #00d4c8 0%, rgba(0,212,200,0.2) 100%)" }}
+                      />
+                      <div className="pl-3">
+                        <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest mb-3"
+                          style={{ color: "#00d4c8" }}
+                        >
+                          <Sparkles className="w-3.5 h-3.5" /> AI Summary
+                        </p>
+                        <p className="text-base leading-relaxed" style={{ color: "rgba(255,255,255,0.85)" }}>
+                          {data.summary}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
                 </div>
-              )}
+
+                {/* Full Video Text expand */}
+                {hasMeaningfulFullText && (
+                  <div className="mt-7 pt-7" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
+                    <button
+                      type="button"
+                      onClick={() => setFullTextOpen((v) => !v)}
+                      className="w-full flex items-center justify-between text-left group"
+                    >
+                      <span className="flex items-center gap-2 font-display font-bold" style={{ fontSize: "1rem", color: "rgba(255,255,255,0.85)" }}>
+                        <Mic className="w-4.5 h-4.5" style={{ color: "#00d4c8" }} />
+                        Full Video Text
+                        {hasTranscript && (
+                          <span
+                            className="ml-1 px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider"
+                            style={{
+                              background: "rgba(0,212,200,0.1)",
+                              border: "1px solid rgba(0,212,200,0.25)",
+                              color: "#00d4c8",
+                            }}
+                          >
+                            Auto-Captions
+                          </span>
+                        )}
+                      </span>
+                      <motion.div
+                        animate={{ rotate: fullTextOpen ? 180 : 0 }}
+                        transition={{ duration: 0.22 }}
+                      >
+                        <ChevronDown className="w-5 h-5" style={{ color: "rgba(255,255,255,0.3)" }} />
+                      </motion.div>
+                    </button>
+
+                    <AnimatePresence initial={false}>
+                      {fullTextOpen && (
+                        <motion.div
+                          key="full-text"
+                          initial={{ opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: "auto" }}
+                          exit={{ opacity: 0, height: 0 }}
+                          transition={{ duration: 0.28, ease: "easeInOut" }}
+                          className="overflow-hidden"
+                        >
+                          <div className="mt-5 space-y-4">
+                            {hasTranscript && (
+                              <div
+                                className="relative rounded-xl p-5 overflow-hidden"
+                                style={{
+                                  background: "rgba(0,0,0,0.4)",
+                                  border: "1px solid rgba(0,212,200,0.15)",
+                                }}
+                              >
+                                <div
+                                  className="absolute top-0 left-0 w-[3px] h-full rounded-l-xl"
+                                  style={{ background: "#00d4c8" }}
+                                />
+                                <div className="pl-3">
+                                  <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest mb-3"
+                                    style={{ color: "#00d4c8" }}
+                                  >
+                                    <Mic className="w-3.5 h-3.5" /> Everything Said in This Video
+                                  </p>
+                                  <p className="text-sm leading-relaxed whitespace-pre-wrap" style={{ color: "rgba(255,255,255,0.75)" }}>
+                                    {transcript}
+                                  </p>
+                                </div>
+                              </div>
+                            )}
+                            {rawCaption && (
+                              <div
+                                className="relative rounded-xl p-5 overflow-hidden"
+                                style={{
+                                  background: "rgba(0,0,0,0.3)",
+                                  border: "1px solid rgba(255,255,255,0.05)",
+                                }}
+                              >
+                                <div
+                                  className="absolute top-0 left-0 w-[3px] h-full rounded-l-xl"
+                                  style={{ background: "rgba(255,255,255,0.15)" }}
+                                />
+                                <div className="pl-3">
+                                  <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest mb-3"
+                                    style={{ color: "rgba(255,255,255,0.4)" }}
+                                  >
+                                    <FileText className="w-3.5 h-3.5" /> Creator's Caption
+                                  </p>
+                                  <p className="text-sm leading-relaxed whitespace-pre-wrap" style={{ color: "rgba(255,255,255,0.5)" }}>
+                                    {rawCaption}
+                                  </p>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                )}
+              </div>
             </motion.div>
           )}
         </AnimatePresence>
       </main>
+
+      <style>{`
+        @keyframes spin { to { transform: rotate(360deg); } }
+        input::placeholder { color: rgba(255,255,255,0.22); }
+        input:focus { outline: none; }
+      `}</style>
     </div>
   );
 }

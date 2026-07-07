@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,300;0,400;0,500;1,300;1,400;1,500&family=Syne:wght@400..800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Syne:wght@400..800&display=swap');
 @import "tailwindcss";
 
 @custom-variant dark (&:is(.dark *));
@@ -28,7 +28,7 @@
   --color-destructive: hsl(var(--destructive));
   --color-destructive-foreground: hsl(var(--destructive-foreground));
 
-  --font-sans: 'DM Mono', monospace;
+  --font-sans: 'Inter', sans-serif;
   --font-display: 'Syne', sans-serif;
 
   --radius-sm: calc(var(--radius) - 4px);
@@ -38,34 +38,33 @@
 }
 
 :root {
-  /* Ultra-dark mode aesthetic by default */
-  --background: 0 0% 4%;
+  --background: 240 20% 4%;
   --foreground: 0 0% 98%;
-  
-  --card: 0 0% 7%;
+
+  --card: 240 15% 7%;
   --card-foreground: 0 0% 98%;
-  
-  --border: 0 0% 16%;
-  --input: 0 0% 12%;
-  
-  /* TikTok Pink */
-  --primary: 349 100% 59%;
+
+  --border: 240 10% 14%;
+  --input: 240 12% 10%;
+
+  /* Coral / salmon — primary CTA color */
+  --primary: 0 100% 71%;
   --primary-foreground: 0 0% 100%;
-  
-  /* TikTok Cyan */
-  --secondary: 184 56% 61%;
-  --secondary-foreground: 0 0% 4%;
-  
-  --muted: 0 0% 15%;
-  --muted-foreground: 0 0% 65%;
-  
-  --accent: 0 0% 15%;
+
+  /* Cyan / teal — accent highlight color */
+  --secondary: 177 100% 42%;
+  --secondary-foreground: 240 20% 4%;
+
+  --muted: 240 10% 14%;
+  --muted-foreground: 240 5% 55%;
+
+  --accent: 240 10% 14%;
   --accent-foreground: 0 0% 98%;
-  
+
   --destructive: 0 84% 60%;
   --destructive-foreground: 0 0% 98%;
-  
-  --ring: 349 100% 59%;
+
+  --ring: 177 100% 42%;
   --radius: 0.75rem;
 }
 
@@ -76,21 +75,21 @@
 
   body {
     @apply font-sans antialiased bg-background text-foreground min-h-screen overflow-x-hidden;
+    background-color: #0a0a0f;
   }
 }
 
-/* Custom Scrollbar for a premium feel */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: hsl(var(--background));
+  background: #0a0a0f;
 }
 ::-webkit-scrollbar-thumb {
-  background: hsl(var(--muted));
-  border-radius: 4px;
+  background: rgba(255,255,255,0.1);
+  border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: hsl(var(--muted-foreground));
+  background: rgba(255,255,255,0.2);
 }
