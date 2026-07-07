@@ -1,8 +1,15 @@
 import { Router, type IRouter } from "express";
 import { ScrapeTikTokBody, ScrapeTikTokResponse } from "@workspace/api-zod";
 import { openai } from "@workspace/integrations-openai-ai-server";
+import { spawn } from "child_process";
+import { readdir, readFile, unlink } from "fs/promises";
+import { tmpdir } from "os";
+import { join } from "path";
+import { randomUUID } from "crypto";
 
 const router: IRouter = Router();
+
+const YTDLP_PATH = "/home/runner/workspace/.pythonlibs/bin/yt-dlp";
 
 const BROWSER_HEADERS = {
   "User-Agent":
@@ -203,6 +210,64 @@ async function subtitleUrlsFromMobileApi(videoId: string): Promise<string[]> {
 }
 
 /**
+ * Strategy D (primary): Use yt-dlp to download only the subtitle/caption file.
+ * yt-dlp handles TikTok auth, bot detection, and subtitle extraction natively.
+ */
+async function tryYtDlpTranscript(url: string): Promise<string | null> {
+  const sessionId = randomUUID();
+  const outTemplate = join(tmpdir(), `tokscan-${sessionId}`);
+
+  return new Promise((resolve) => {
+    const args = [
+      "--write-sub",          // write manual captions
+      "--write-auto-sub",     // write auto-generated captions
+      "--sub-lang", "en.*,en",
+      "--sub-format", "vtt/srt/best",
+      "--skip-download",      // don't download the video
+      "--no-playlist",
+      "--quiet",
+      "--no-warnings",
+      "--output", outTemplate,
+      url,
+    ];
+
+    const proc = spawn(YTDLP_PATH, args, { timeout: 30_000 });
+    const timer = setTimeout(() => { proc.kill(); resolve(null); }, 30_000);
+
+    proc.on("close", async () => {
+      clearTimeout(timer);
+      try {
+        // Find any subtitle files yt-dlp wrote
+        const dir = tmpdir();
+        const prefix = `tokscan-${sessionId}`;
+        const files = (await readdir(dir)).filter(
+          (f) => f.startsWith(prefix) && (f.endsWith(".vtt") || f.endsWith(".srt"))
+        );
+
+        for (const file of files) {
+          try {
+            const content = await readFile(join(dir, file), "utf8");
+            const parsed = parseVtt(content);
+            if (parsed && parsed.length > 15) {
+              // Clean up all session files
+              await Promise.all(files.map((f) => unlink(join(dir, f)).catch(() => {})));
+              resolve(parsed);
+              return;
+            }
+          } catch { /* try next file */ }
+        }
+        await Promise.all(files.map((f) => unlink(join(dir, f)).catch(() => {})));
+        resolve(null);
+      } catch {
+        resolve(null);
+      }
+    });
+
+    proc.on("error", () => { clearTimeout(timer); resolve(null); });
+  });
+}
+
+/**
  * Parse a WebVTT or SRT file into clean plain text.
  */
 function parseVtt(raw: string): string {
@@ -241,22 +306,26 @@ async function fetchSubtitleText(urls: string[]): Promise<string | null> {
 }
 
 /**
- * Run all three subtitle strategies in parallel and return the first transcript found.
+ * Run all strategies in parallel — yt-dlp first, then URL-based fallbacks.
+ * Returns the first non-null transcript found.
  */
-async function tryGetTranscript(html: string | null, videoId: string | null): Promise<string | null> {
-  const sources: Promise<string[]>[] = [];
+async function tryGetTranscript(url: string, html: string | null, videoId: string | null): Promise<string | null> {
+  // yt-dlp runs in parallel with the URL-scraping strategies
+  const ytdlpPromise = tryYtDlpTranscript(url);
 
+  const urlSources: Promise<string[]>[] = [];
   if (html) {
-    sources.push(Promise.resolve(subtitleUrlsFromPageJson(html)));
-    sources.push(Promise.resolve(subtitleUrlsFromRawHtml(html)));
+    urlSources.push(Promise.resolve(subtitleUrlsFromPageJson(html)));
+    urlSources.push(Promise.resolve(subtitleUrlsFromRawHtml(html)));
   }
-  if (videoId) {
-    sources.push(subtitleUrlsFromMobileApi(videoId));
-  }
+  if (videoId) urlSources.push(subtitleUrlsFromMobileApi(videoId));
 
-  const urlLists = await Promise.all(sources);
+  const [ytdlpResult, ...urlLists] = await Promise.all([ytdlpPromise, ...urlSources]);
 
-  // Deduplicate across all sources, preserving priority order
+  // yt-dlp result takes priority
+  if (ytdlpResult) return ytdlpResult;
+
+  // Fall back to URL-based subtitle fetching
   const seen = new Set<string>();
   const allUrls: string[] = [];
   for (const list of urlLists) {
@@ -264,7 +333,6 @@ async function tryGetTranscript(html: string | null, videoId: string | null): Pr
       if (!seen.has(u)) { seen.add(u); allUrls.push(u); }
     }
   }
-
   return fetchSubtitleText(allUrls);
 }
 
@@ -325,7 +393,7 @@ router.post("/scrape", async (req, res) => {
   }
 
   // Run all transcript strategies in parallel with metadata fetch
-  const transcript = await tryGetTranscript(html, videoId);
+  const transcript = await tryGetTranscript(url, html, videoId);
 
   const summary = await generateSummary(pageMetadata.rawCaption, pageMetadata.author, transcript);
 
