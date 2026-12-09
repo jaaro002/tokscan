@@ -43,10 +43,26 @@ async function tryOembed(url: string) {
     const res = await fetch(oembedUrl, { headers: BROWSER_HEADERS, signal: AbortSignal.timeout(10_000) });
     if (!res.ok) return null;
     const data = (await res.json()) as Record<string, string>;
-    const title = data.title ?? "";
-    const author = data.author_name ?? "";
-    if (!title && !author) return null;
-    return { title, author, description: title, thumbnail: data.thumbnail_url ?? "", rawCaption: title, source: "oembed" };
+    const title = data.title?.trim() ?? "";
+    const description = data.description?.trim() ?? title;
+    const author = data.author_name?.trim() || url.match(/tiktok\.com\/@([^/?]+)/)?.[1] || "";
+    const hasTikTokEmbed =
+      data.provider_name?.toLowerCase() === "tiktok" &&
+      typeof data.html === "string" &&
+      /(?:tiktok\.com\/player\/v1\/|tiktok-embed)/i.test(data.html);
+
+    // TikTok sometimes returns a valid player embed without caption, author, or
+    // thumbnail fields. Keep that valid response so transcript extraction can
+    // still run instead of incorrectly reporting the video as unavailable.
+    if (!title && !author && !hasTikTokEmbed) return null;
+    return {
+      title: title || null,
+      author: author || null,
+      description: description || null,
+      thumbnail: data.thumbnail_url ?? null,
+      rawCaption: [title, description].filter(Boolean).join(" | "),
+      source: "oembed",
+    };
   } catch { return null; }
 }
 
@@ -344,6 +360,9 @@ async function generateSummary(
   transcript: string | null,
 ): Promise<string> {
   const hasTranscript = !!transcript && transcript.length > 20;
+  if (!hasTranscript && !rawCaption.trim()) {
+    return "TikTok returned an embed for this video, but no caption or transcript was available to summarize. Try another public video with captions enabled.";
+  }
   try {
     const prompt = hasTranscript
       ? `You are summarising a TikTok video using its full word-for-word spoken transcript. Write a clear, factual, engaging summary of what is actually said. Be specific: name places, people, products, or steps if mentioned. Use 2–5 sentences or a short bulleted list where appropriate. Do NOT speculate beyond what the transcript says.
