@@ -3,8 +3,14 @@ import cors from "cors";
 import pinoHttp from "pino-http";
 import router from "./routes";
 import { logger } from "./lib/logger";
+import path from "node:path";
+import { existsSync } from "node:fs";
 
 const app: Express = express();
+
+// Render (and Replit) sit behind a proxy; this makes req.ip the visitor's IP
+// so the per-visitor rate limit works.
+app.set("trust proxy", 1);
 
 app.use(
   pinoHttp({
@@ -30,5 +36,20 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 app.use("/api", router);
+
+// Serve the built TokScan frontend from the same server, so one Render
+// web service runs the whole app. (On Replit the frontend is served separately.)
+const staticDir =
+  process.env.STATIC_DIR ??
+  path.resolve(process.cwd(), "artifacts/tokscan/dist/public");
+
+if (existsSync(path.join(staticDir, "index.html"))) {
+  app.use(express.static(staticDir, { maxAge: "1h", index: false }));
+  app.use((req, res, next) => {
+    if (req.method !== "GET" || req.path.startsWith("/api")) return next();
+    res.sendFile(path.join(staticDir, "index.html"));
+  });
+  logger.info({ staticDir }, "Serving frontend");
+}
 
 export default app;

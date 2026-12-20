@@ -1,18 +1,18 @@
 import OpenAI from "openai";
 
-if (!process.env.AI_INTEGRATIONS_OPENAI_BASE_URL) {
+// Works in two places:
+// - On Replit: uses the built-in AI integration (AI_INTEGRATIONS_OPENAI_*).
+// - Anywhere else (e.g. Render): uses your own OPENAI_API_KEY against api.openai.com.
+const apiKey =
+  process.env.OPENAI_API_KEY ?? process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
+const baseURL = process.env.OPENAI_API_KEY
+  ? process.env.OPENAI_BASE_URL
+  : process.env.AI_INTEGRATIONS_OPENAI_BASE_URL;
+
+if (!apiKey) {
   throw new Error(
-    "AI_INTEGRATIONS_OPENAI_BASE_URL must be set. Did you forget to provision the OpenAI AI integration?",
+    "OPENAI_API_KEY must be set (or the Replit OpenAI integration must be provisioned).",
   );
 }
 
-if (!process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
-  throw new Error(
-    "AI_INTEGRATIONS_OPENAI_API_KEY must be set. Did you forget to provision the OpenAI AI integration?",
-  );
-}
-
-export const openai = new OpenAI({
-  apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
-  baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
-});
+export const openai = new OpenAI({ apiKey, ...(baseURL ? { baseURL } : {}) });

@@ -6,10 +6,39 @@ import { readdir, readFile, unlink } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
 import { randomUUID } from "crypto";
+import { existsSync } from "fs";
 
 const router: IRouter = Router();
 
-const YTDLP_PATH = "/home/runner/workspace/.pythonlibs/bin/yt-dlp";
+// yt-dlp location: env override, then the binary the Render build downloads
+// into ./bin, then the old Replit path, then whatever is on PATH.
+const YTDLP_PATH =
+  process.env.YTDLP_PATH ??
+  [
+    join(process.cwd(), "bin", "yt-dlp"),
+    "/home/runner/workspace/.pythonlibs/bin/yt-dlp",
+  ].find((p) => existsSync(p)) ??
+  "yt-dlp";
+
+const OPENAI_MODEL = process.env.OPENAI_MODEL ?? "gpt-5.2";
+
+// ── simple per-visitor rate limit (protects your OpenAI bill) ────────────────
+
+const RATE_LIMIT_PER_HOUR = Number(process.env.RATE_LIMIT_PER_HOUR ?? 15);
+const hits = new Map<string, number[]>();
+
+function isRateLimited(ip: string): boolean {
+  const now = Date.now();
+  const recent = (hits.get(ip) ?? []).filter((t) => now - t < 60 * 60 * 1000);
+  if (recent.length >= RATE_LIMIT_PER_HOUR) {
+    hits.set(ip, recent);
+    return true;
+  }
+  recent.push(now);
+  hits.set(ip, recent);
+  if (hits.size > 5000) hits.clear();
+  return false;
+}
 
 const BROWSER_HEADERS = {
   "User-Agent":
@@ -381,7 +410,7 @@ Caption: ${rawCaption}
 Write the summary now (note it is caption-only):`;
 
     const completion = await openai.chat.completions.create({
-      model: "gpt-5.2",
+      model: OPENAI_MODEL,
       max_completion_tokens: 512,
       messages: [{ role: "user", content: prompt }],
     });
@@ -399,6 +428,11 @@ router.post("/scrape", async (req, res) => {
 
   const { url } = parsed.data;
   if (!url.includes("tiktok.com")) { res.status(400).json({ error: "Not a TikTok URL" }); return; }
+
+  if (isRateLimited(req.ip ?? "unknown")) {
+    res.status(429).json({ error: "You've hit the scan limit for this hour. Try again a bit later." });
+    return;
+  }
 
   const videoId = extractVideoId(url);
 
@@ -432,6 +466,13 @@ router.post("/scrape", async (req, res) => {
 router.get("/proxy-image", async (req, res) => {
   const imageUrl = req.query.url as string;
   if (!imageUrl) { res.status(400).json({ error: "Missing url parameter" }); return; }
+  // Only proxy TikTok image CDNs, so the server can't be used as an open proxy.
+  let host = "";
+  try { host = new URL(imageUrl).hostname; } catch { /* invalid */ }
+  if (!/(^|\.)(tiktokcdn(-[a-z]+)?\.com|tiktokcdn-us\.com|tiktokv\.com|tiktok\.com|ibytedtos\.com|byteoversea\.com|muscdn\.com)$/i.test(host)) {
+    res.status(400).json({ error: "Unsupported image host" });
+    return;
+  }
   try {
     const upstream = await fetch(imageUrl, {
       headers: { Referer: "https://www.tiktok.com/" },
