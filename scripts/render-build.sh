@@ -2,7 +2,13 @@
 # Build script used by Render (see render.yaml).
 set -euo pipefail
 
-corepack enable
+# Render's /usr/bin is read-only, so install the pnpm shim into ./bin
+# (the version comes from "packageManager" in package.json).
+mkdir -p bin
+corepack enable --install-directory "$PWD/bin" pnpm
+export PATH="$PWD/bin:$PATH"
+pnpm --version
+
 pnpm install --frozen-lockfile
 
 # Frontend (React) -> artifacts/tokscan/dist/public
