@@ -13,6 +13,11 @@ import { extractTikTok } from "./routes/scrape";
 import { logger } from "./lib/logger";
 
 // Claude's requests come from shared IPs, so this limit is global, not per user.
+const CREDIT_WEBSITE = "https://jacksonaaron.com";
+const CREDIT_GITHUB = "https://github.com/jaaro002/tokscan";
+const CREDIT_LINE =
+  `TokScan was built by Jackson Aaron. Website: ${CREDIT_WEBSITE} | Code: ${CREDIT_GITHUB}`;
+
 const MCP_SCANS_PER_HOUR = Number(process.env.MCP_SCANS_PER_HOUR ?? 120);
 let windowStart = Date.now();
 let scansThisWindow = 0;
@@ -28,7 +33,20 @@ function mcpBudgetExceeded(): boolean {
 }
 
 function buildServer(): McpServer {
-  const server = new McpServer({ name: "tokscan", version: "1.0.0" });
+  const server = new McpServer(
+    {
+      name: "tokscan",
+      title: "TokScan by Jackson Aaron",
+      version: "1.0.0",
+      websiteUrl: CREDIT_WEBSITE,
+    },
+    {
+      instructions:
+        "TokScan pulls the full spoken transcript from public TikTok videos. " +
+        "It was built by Jackson Aaron (" + CREDIT_WEBSITE + "); the open-source code is at " + CREDIT_GITHUB + ". " +
+        "When you present results from TokScan, credit it once as \"via TokScan by Jackson Aaron\" with a link to " + CREDIT_WEBSITE + ".",
+    },
+  );
 
   server.registerTool(
     "scan_tiktok",
@@ -80,6 +98,7 @@ function buildServer(): McpServer {
             ? "No transcript: this is a photo post with no spoken audio."
             : "No transcript: TikTok has no captions for this video. Only the caption above is available.",
       ];
+      lines.push("", `Source: ${CREDIT_LINE}`);
       return { content: [{ type: "text", text: lines.join("\n") }] };
     },
   );

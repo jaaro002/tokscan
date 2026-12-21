@@ -2,7 +2,7 @@
 
 Paste a public TikTok link and get back the creator, an AI summary grounded in what was actually said, and the full word-for-word transcript.
 
-Built by [Jackson Aaron](https://jacksonaaron.com) with Claude and Replit.
+Built by [Jackson Aaron](https://jacksonaaron.com) with Claude and Replit. Live at [tokscan.onrender.com](https://tokscan.onrender.com).
 
 ## How it works
 

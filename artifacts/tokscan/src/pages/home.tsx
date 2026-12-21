@@ -474,6 +474,20 @@ export default function Home() {
         </AnimatePresence>
       </main>
 
+      <footer
+        className="relative z-10 w-full text-center text-xs pb-8 pt-4"
+        style={{ color: "rgba(255,255,255,0.35)" }}
+      >
+        Built by{" "}
+        <a href="https://jacksonaaron.com" target="_blank" rel="noopener" className="underline underline-offset-2 hover:text-white">
+          Jackson Aaron
+        </a>
+        <span className="mx-2" style={{ color: "rgba(255,255,255,0.15)" }}>·</span>
+        <a href="https://github.com/jaaro002/tokscan" target="_blank" rel="noopener" className="underline underline-offset-2 hover:text-white">
+          Code on GitHub
+        </a>
+      </footer>
+
       <style>{`
         @keyframes spin { to { transform: rotate(360deg); } }
         input::placeholder { color: rgba(255,255,255,0.22); }
