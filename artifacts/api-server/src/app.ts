@@ -2,6 +2,7 @@ import express, { type Express } from "express";
 import cors from "cors";
 import pinoHttp from "pino-http";
 import router from "./routes";
+import { mountMcp } from "./mcp";
 import { logger } from "./lib/logger";
 import path from "node:path";
 import { existsSync } from "node:fs";
@@ -37,6 +38,9 @@ app.use(express.urlencoded({ extended: true }));
 
 app.use("/api", router);
 
+// MCP connector for Claude (see src/mcp.ts)
+mountMcp(app);
+
 // Serve the built TokScan frontend from the same server, so one Render
 // web service runs the whole app. (On Replit the frontend is served separately.)
 const staticDir =
@@ -46,7 +50,7 @@ const staticDir =
 if (existsSync(path.join(staticDir, "index.html"))) {
   app.use(express.static(staticDir, { maxAge: "1h", index: false }));
   app.use((req, res, next) => {
-    if (req.method !== "GET" || req.path.startsWith("/api")) return next();
+    if (req.method !== "GET" || req.path.startsWith("/api") || req.path === "/mcp") return next();
     res.sendFile(path.join(staticDir, "index.html"));
   });
   logger.info({ staticDir }, "Serving frontend");

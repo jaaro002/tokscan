@@ -434,6 +434,33 @@ Write the summary now (note it is caption-only):`;
   }
 }
 
+// ── shared extraction (used by the website and the MCP connector) ─────────
+
+export interface TikTokMetadata {
+  title: string | null;
+  author: string | null;
+  description: string | null;
+  thumbnail: string | null;
+  rawCaption: string;
+  source: string;
+}
+
+export interface TikTokExtraction {
+  metadata: TikTokMetadata;
+  transcript: string | null;
+}
+
+export async function extractTikTok(url: string): Promise<TikTokExtraction | null> {
+  const videoId = extractVideoId(url);
+  const [html, oembedData] = await Promise.all([fetchPageHtml(url), tryOembed(url)]);
+  const metadata: TikTokMetadata | null = oembedData ?? (html ? parseMetaFromHtml(html, url) : null);
+  if (!metadata) return null;
+  const transcript = await tryGetTranscript(url, html, videoId);
+  return { metadata, transcript };
+}
+
+export { isRateLimited };
+
 // ── routes ────────────────────────────────────────────────────────────────────
 
 router.post("/scrape", async (req, res) => {
@@ -448,19 +475,12 @@ router.post("/scrape", async (req, res) => {
     return;
   }
 
-  const videoId = extractVideoId(url);
-
-  // Fetch page HTML and oEmbed in parallel
-  const [html, oembedData] = await Promise.all([fetchPageHtml(url), tryOembed(url)]);
-
-  const pageMetadata = oembedData ?? (html ? parseMetaFromHtml(html, url) : null);
-  if (!pageMetadata) {
+  const extracted = await extractTikTok(url);
+  if (!extracted) {
     res.status(502).json({ error: "Could not fetch TikTok metadata. The video may be private or unavailable." });
     return;
   }
-
-  // Run all transcript strategies in parallel with metadata fetch
-  const transcript = await tryGetTranscript(url, html, videoId);
+  const { metadata: pageMetadata, transcript } = extracted;
 
   const summary = await generateSummary(pageMetadata.rawCaption, pageMetadata.author, transcript);
 

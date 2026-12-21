@@ -43,3 +43,11 @@ Environment variables:
 | `OPENAI_API_KEY` | yes | | Your OpenAI key. Never commit it. |
 | `OPENAI_MODEL` | no | `gpt-5.2` | Model used for summaries |
 | `RATE_LIMIT_PER_HOUR` | no | `15` | Scans allowed per visitor per hour |
+
+## Use TokScan inside Claude (MCP connector)
+
+TokScan also runs as an MCP server at `/mcp`, with one tool, `scan_tiktok(url)`, that returns the creator, caption and full transcript. Claude writes the summary itself, so this path makes no OpenAI calls.
+
+To add it: in Claude, open **Settings > Connectors**, choose **Add custom connector**, and enter `https://tokscan.onrender.com/mcp`. Then paste a TikTok link in any chat and ask what it says.
+
+The connector shares a global limit of `MCP_SCANS_PER_HOUR` scans (default 120).
