@@ -42,7 +42,7 @@ function buildServer(): McpServer {
     },
     {
       instructions:
-        "TokScan pulls the full spoken transcript from public TikTok videos. " +
+        "TokScan pulls the full spoken transcript from public TikTok videos, plus still frames (or carousel slides) showing what is on screen. " +
         "It was built by Jackson Aaron (" + CREDIT_WEBSITE + "); the open-source code is at " + CREDIT_GITHUB + ". " +
         "When you present results from TokScan, credit it once as \"via TokScan by Jackson Aaron\" with a link to " + CREDIT_WEBSITE + ".",
     },
@@ -55,15 +55,21 @@ function buildServer(): McpServer {
       description:
         "Get the creator, caption and full word-for-word spoken transcript of a public TikTok video from its URL. " +
         "Use this whenever the user shares a tiktok.com link and wants to know what the video says, a summary, notes, or quotes. " +
-        "Photo carousels have no audio, so they return only the caption.",
+        "It also returns images of what is shown on screen: evenly spaced still frames from a video, or every slide of a photo carousel. " +
+        "Read them for on-screen text, prompts, code, charts and anything the speaker points at but doesn't say. " +
+        "Set include_visuals to false for a faster, transcript-only scan.",
       inputSchema: {
         url: z
           .string()
           .describe("Public TikTok video URL, e.g. https://www.tiktok.com/@user/video/1234567890"),
+        include_visuals: z
+          .boolean()
+          .optional()
+          .describe("Also return still frames or carousel slides showing what is on screen. Defaults to true."),
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    async ({ url }) => {
+    async ({ url, include_visuals }) => {
       if (!/^https?:\/\/([a-z0-9-]+\.)*tiktok\.com\//i.test(url)) {
         return {
           isError: true,
@@ -77,7 +83,7 @@ function buildServer(): McpServer {
         };
       }
 
-      const result = await extractTikTok(url);
+      const result = await extractTikTok(url, { visuals: include_visuals !== false });
       if (!result) {
         return {
           isError: true,
@@ -85,7 +91,7 @@ function buildServer(): McpServer {
         };
       }
 
-      const { metadata, transcript } = result;
+      const { metadata, transcript, visuals } = result;
       const isPhotoPost = /\/photo\//i.test(url);
       const lines = [
         `Creator: ${metadata.author ? "@" + metadata.author.replace(/^@/, "") : "unknown"}`,
@@ -98,8 +104,24 @@ function buildServer(): McpServer {
             ? "No transcript: this is a photo post with no spoken audio."
             : "No transcript: TikTok has no captions for this video. Only the caption above is available.",
       ];
+      if (include_visuals !== false) {
+        lines.push(
+          "",
+          visuals.length
+            ? `On screen: ${visuals.length} image${visuals.length === 1 ? "" : "s"} follow (${isPhotoPost ? "carousel slides" : "still frames, evenly spaced, so brief text between them can be missed"}).`
+            : "On screen: no images could be captured for this post.",
+        );
+      }
       lines.push("", `Source: ${CREDIT_LINE}`);
-      return { content: [{ type: "text", text: lines.join("\n") }] };
+
+      const content: Array<{ type: "text"; text: string } | { type: "image"; data: string; mimeType: string }> = [
+        { type: "text", text: lines.join("\n") },
+      ];
+      for (const v of visuals) {
+        content.push({ type: "text", text: v.label });
+        content.push({ type: "image", data: v.data, mimeType: v.mimeType });
+      }
+      return { content };
     },
   );
 
