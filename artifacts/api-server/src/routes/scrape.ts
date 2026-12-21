@@ -8,6 +8,7 @@ import { join } from "path";
 import { randomUUID } from "crypto";
 import { existsSync } from "fs";
 import { logger } from "../lib/logger";
+import { extractVisuals, type Visual } from "../lib/visuals";
 
 const router: IRouter = Router();
 
@@ -448,15 +449,24 @@ export interface TikTokMetadata {
 export interface TikTokExtraction {
   metadata: TikTokMetadata;
   transcript: string | null;
+  /** On-screen visuals; empty unless requested with { visuals: true }. */
+  visuals: Visual[];
 }
 
-export async function extractTikTok(url: string): Promise<TikTokExtraction | null> {
+export async function extractTikTok(
+  url: string,
+  options: { visuals?: boolean } = {},
+): Promise<TikTokExtraction | null> {
   const videoId = extractVideoId(url);
   const [html, oembedData] = await Promise.all([fetchPageHtml(url), tryOembed(url)]);
   const metadata: TikTokMetadata | null = oembedData ?? (html ? parseMetaFromHtml(html, url) : null);
   if (!metadata) return null;
-  const transcript = await tryGetTranscript(url, html, videoId);
-  return { metadata, transcript };
+  // Frames are pulled alongside the transcript, so they add little wait.
+  const [transcript, visuals] = await Promise.all([
+    tryGetTranscript(url, html, videoId),
+    options.visuals ? extractVisuals(url, html) : Promise.resolve([] as Visual[]),
+  ]);
+  return { metadata, transcript, visuals };
 }
 
 export { isRateLimited };

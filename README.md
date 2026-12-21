@@ -43,10 +43,20 @@ Environment variables:
 | `OPENAI_API_KEY` | yes | | Your OpenAI key. Never commit it. |
 | `OPENAI_MODEL` | no | `gpt-5.2` | Model used for summaries |
 | `RATE_LIMIT_PER_HOUR` | no | `15` | Scans allowed per visitor per hour |
+| `MAX_VIDEO_FRAMES` | no | `8` | Most still frames returned per video (MCP only) |
+| `MAX_CAROUSEL_IMAGES` | no | `12` | Most slides returned per photo carousel (MCP only) |
+| `FFMPEG_PATH` | no | `./bin/ffmpeg`, then `ffmpeg` | Where to find ffmpeg |
 
 ## Use TokScan inside Claude (MCP connector)
 
-TokScan also runs as an MCP server at `/mcp`, with one tool, `scan_tiktok(url)`, that returns the creator, caption and full transcript. Claude writes the summary itself, so this path makes no OpenAI calls.
+TokScan also runs as an MCP server at `/mcp`, with one tool, `scan_tiktok(url, include_visuals?)`, that returns the creator, caption and full transcript. Claude writes the summary itself, so this path makes no OpenAI calls.
+
+It also returns what is shown on screen, as images Claude reads directly (on by default; pass `include_visuals: false` for a faster, transcript-only scan):
+
+- **Photo carousels:** every slide, from the image links already in TikTok's page data.
+- **Videos:** up to 8 evenly spaced still frames. The video is never saved: yt-dlp only looks up the stream's address, and ffmpeg pulls single frames from it over the network into memory. Text that appears only briefly between two frames can be missed.
+
+Images are shrunk to at most 720px on the long side. This needs `ffmpeg` on the server; without it, scans still return the transcript.
 
 To add it: in Claude, open **Settings > Connectors**, choose **Add custom connector**, and enter `https://tokscan.onrender.com/mcp`. Then paste a TikTok link in any chat and ask what it says.
 
