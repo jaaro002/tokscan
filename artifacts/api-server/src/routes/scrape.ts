@@ -7,6 +7,7 @@ import { tmpdir } from "os";
 import { join } from "path";
 import { randomUUID } from "crypto";
 import { existsSync } from "fs";
+import { logger } from "../lib/logger";
 
 const router: IRouter = Router();
 
@@ -21,6 +22,7 @@ const YTDLP_PATH =
   "yt-dlp";
 
 const OPENAI_MODEL = process.env.OPENAI_MODEL ?? "gpt-5.2";
+const SUMMARY_UNAVAILABLE = "The AI summary is unavailable right now. The full transcript is below.";
 
 // ── simple per-visitor rate limit (protects your OpenAI bill) ────────────────
 
@@ -411,12 +413,24 @@ Write the summary now (note it is caption-only):`;
 
     const completion = await openai.chat.completions.create({
       model: OPENAI_MODEL,
-      max_completion_tokens: 512,
+      max_completion_tokens: Number(process.env.OPENAI_MAX_TOKENS ?? 2000),
       messages: [{ role: "user", content: prompt }],
     });
-    return completion.choices[0]?.message?.content?.trim() ?? rawCaption;
-  } catch {
-    return rawCaption;
+    const text = completion.choices[0]?.message?.content?.trim();
+    if (!text) {
+      logger.warn(
+        { model: OPENAI_MODEL, finishReason: completion.choices[0]?.finish_reason },
+        "AI summary came back empty",
+      );
+    }
+    return text || rawCaption || SUMMARY_UNAVAILABLE;
+  } catch (err) {
+    const e = err as { status?: number; message?: string; code?: string };
+    logger.error(
+      { model: OPENAI_MODEL, status: e?.status, code: e?.code, message: e?.message },
+      "AI summary request failed",
+    );
+    return rawCaption || SUMMARY_UNAVAILABLE;
   }
 }
 
