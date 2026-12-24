@@ -428,8 +428,11 @@ async function finishTikTok(url: string, visualsWanted: boolean): Promise<Extrac
   let transcript = result.transcript;
   let transcriptSource: Extraction["transcriptSource"] = transcript ? "captions" : null;
   const notes: string[] = [];
+  // TikTok's oEmbed sometimes answers with no caption or cover; yt-dlp has both.
+  const caption = metadata.description || metadata.rawCaption || null;
+  const video = !isPhoto && (!transcript || !caption) ? await inspectVideo(url) : null;
   if (!transcript && !isPhoto) {
-    const audio = (await inspectVideo(url))?.audio;
+    const audio = video?.audio;
     if (audio) {
       const heard = await transcribe(audio);
       transcript = heard.text;
@@ -443,10 +446,10 @@ async function finishTikTok(url: string, visualsWanted: boolean): Promise<Extrac
     post: {
       platform: "TikTok", url, title: metadata.title,
       author: metadata.author ? `@${metadata.author.replace(/^@/, "")}` : null,
-      text: metadata.description ?? metadata.rawCaption ?? null,
+      text: caption ?? video?.description ?? null,
       transcript, transcriptSource, visuals,
       visualKind: visuals.length ? (isPhoto ? "images" : "frames") : null,
-      thumbnail: metadata.thumbnail, notes,
+      thumbnail: metadata.thumbnail ?? video?.thumbnail ?? null, notes,
     },
   };
 }

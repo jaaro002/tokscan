@@ -37,9 +37,9 @@ let server: http.Server;
 let base = "";
 before(async () => {
   server = http.createServer((req, res) => {
-    if (req.url === "/big") return res.end("x".repeat(5000));
-    if (req.url === "/hop") return res.writeHead(302, { location: "/big" }).end();
-    if (req.url === "/loop") return res.writeHead(302, { location: "/loop" }).end();
+    if (req.url === "/big") return void res.end("x".repeat(5000));
+    if (req.url === "/hop") return void res.writeHead(302, { location: "/big" }).end();
+    if (req.url === "/loop") return void res.writeHead(302, { location: "/loop" }).end();
     res.end("secret");
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
