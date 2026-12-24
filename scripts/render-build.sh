@@ -11,8 +11,8 @@ pnpm --version
 
 pnpm install --frozen-lockfile
 
-# Frontend (React) -> artifacts/tokscan/dist/public
-NODE_ENV=production pnpm --filter @workspace/tokscan run build
+# Frontend (React) -> artifacts/<app>/dist/public. APP=social-ocr picks Social OCR.
+NODE_ENV=production pnpm --filter "@workspace/${APP:-tokscan}" run build
 # Backend (Express) -> artifacts/api-server/dist/index.mjs
 NODE_ENV=production pnpm --filter @workspace/api-server run build
 

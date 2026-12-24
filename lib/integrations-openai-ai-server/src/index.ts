@@ -2,4 +2,4 @@
 // Replit generated are still available via their subpath exports
 // (e.g. "@workspace/integrations-openai-ai-server/image"), but they are no
 // longer loaded at startup, since they require Replit-only env vars.
-export { openai } from "./client";
+export { openai, AI_MODEL, AI_PROVIDER } from "./client";

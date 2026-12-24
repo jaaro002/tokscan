@@ -1,31 +1,13 @@
 import { Router, type IRouter } from "express";
 import { ScrapeTikTokBody, ScrapeTikTokResponse } from "@workspace/api-zod";
-import { openai } from "@workspace/integrations-openai-ai-server";
+import { openai, AI_MODEL } from "@workspace/integrations-openai-ai-server";
 import { logger } from "../lib/logger";
+import { isRateLimited } from "../lib/rate-limit";
 import { extractLink, formatPost, thumbnailDataUrl, type Extraction } from "../lib/extract";
 
 const router: IRouter = Router();
 
-const OPENAI_MODEL = process.env.OPENAI_MODEL ?? "gpt-5.2";
 const SUMMARY_UNAVAILABLE = "The AI summary is unavailable right now. Everything TokScan found is below.";
-
-// ── simple per-visitor rate limit (protects your OpenAI bill) ────────────────
-
-const RATE_LIMIT_PER_HOUR = Number(process.env.RATE_LIMIT_PER_HOUR ?? 15);
-const hits = new Map<string, number[]>();
-
-function isRateLimited(ip: string): boolean {
-  const now = Date.now();
-  const recent = (hits.get(ip) ?? []).filter((t) => now - t < 60 * 60 * 1000);
-  if (recent.length >= RATE_LIMIT_PER_HOUR) {
-    hits.set(ip, recent);
-    return true;
-  }
-  recent.push(now);
-  hits.set(ip, recent);
-  if (hits.size > 5000) hits.clear();
-  return false;
-}
 
 // ── summarisation ─────────────────────────────────────────────────────────────
 
@@ -49,7 +31,7 @@ ${formatPost(post)}
 POST>>>`;
   try {
     const completion = await openai.chat.completions.create({
-      model: OPENAI_MODEL,
+      model: AI_MODEL,
       max_completion_tokens: Number(process.env.OPENAI_MAX_TOKENS ?? 2000),
       messages: [{
         role: "user",
@@ -60,11 +42,11 @@ POST>>>`;
       }],
     });
     const text = completion.choices[0]?.message?.content?.trim();
-    if (!text) logger.warn({ model: OPENAI_MODEL, finishReason: completion.choices[0]?.finish_reason }, "AI summary came back empty");
+    if (!text) logger.warn({ model: AI_MODEL, finishReason: completion.choices[0]?.finish_reason }, "AI summary came back empty");
     return text || SUMMARY_UNAVAILABLE;
   } catch (err) {
     const e = err as { status?: number; message?: string; code?: string };
-    logger.error({ model: OPENAI_MODEL, status: e?.status, code: e?.code, message: e?.message }, "AI summary request failed");
+    logger.error({ model: AI_MODEL, status: e?.status, code: e?.code, message: e?.message }, "AI summary request failed");
     return SUMMARY_UNAVAILABLE;
   }
 }

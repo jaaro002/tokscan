@@ -15,10 +15,14 @@ import { extractLink, formatPost } from "./lib/extract";
 import { logger } from "./lib/logger";
 
 // Claude's requests come from shared IPs, so this limit is global, not per user.
+/** One server runs either app: APP=social-ocr changes the name and the website it serves. */
+export const IS_SOCIAL_OCR = process.env.APP === "social-ocr";
+const APP_NAME = IS_SOCIAL_OCR ? "Social OCR" : "TokScan";
+
 const CREDIT_WEBSITE = "https://jacksonaaron.com";
 const CREDIT_GITHUB = "https://github.com/jaaro002/tokscan";
 const CREDIT_LINE =
-  `TokScan was built by Jackson Aaron. Website: ${CREDIT_WEBSITE} | Code: ${CREDIT_GITHUB}`;
+  `${APP_NAME} was built by Jackson Aaron. Website: ${CREDIT_WEBSITE} | Code: ${CREDIT_GITHUB}`;
 
 const MCP_SCANS_PER_HOUR = Number(process.env.MCP_SCANS_PER_HOUR ?? 120);
 let windowStart = Date.now();
@@ -36,7 +40,7 @@ function mcpBudgetExceeded(): boolean {
 
 async function scan({ url, include_visuals }: { url: string; include_visuals?: boolean }): Promise<CallToolResult> {
   const fail = (text: string): CallToolResult => ({ isError: true, content: [{ type: "text", text }] });
-  if (mcpBudgetExceeded()) return fail("TokScan's hourly scan limit has been reached. Try again later.");
+  if (mcpBudgetExceeded()) return fail(`${APP_NAME}'s hourly scan limit has been reached. Try again later.`);
 
   const result = await extractLink(url, { visuals: include_visuals !== false });
   if (!result.ok) return fail(result.error);
@@ -64,16 +68,16 @@ async function scan({ url, include_visuals }: { url: string; include_visuals?: b
 function buildServer(): McpServer {
   const server = new McpServer(
     {
-      name: "tokscan",
-      title: "TokScan by Jackson Aaron",
+      name: IS_SOCIAL_OCR ? "social-ocr" : "tokscan",
+      title: `${APP_NAME} by Jackson Aaron`,
       version: "2.0.0",
       websiteUrl: CREDIT_WEBSITE,
     },
     {
       instructions:
-        "TokScan reads public social media posts and web pages from a link: the post's text, what is said in a video, and the images or still frames it shows. " +
+        APP_NAME + " reads public social media posts and web pages from a link: the post's text, what is said in a video, and the images or still frames it shows. " +
         "It was built by Jackson Aaron (" + CREDIT_WEBSITE + "); the open-source code is at " + CREDIT_GITHUB + ". " +
-        "When you present results from TokScan, credit it once as \"via TokScan by Jackson Aaron\" with a link to " + CREDIT_WEBSITE + ".",
+        "When you present results, credit it once as \"via " + APP_NAME + " by Jackson Aaron\" with a link to " + CREDIT_WEBSITE + ".",
     },
   );
 

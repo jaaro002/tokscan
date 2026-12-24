@@ -1,0 +1,21 @@
+# Blueprint for Social OCR, a separate service from TokScan (render.yaml).
+# In Render: New > Blueprint, pick this repo, set the Blueprint Path to render.social-ocr.yaml.
+services:
+  - type: web
+    name: social-ocr
+    runtime: node
+    plan: free
+    buildCommand: bash scripts/render-build.sh
+    startCommand: node --enable-source-maps artifacts/api-server/dist/index.mjs
+    healthCheckPath: /api/healthz
+    envVars:
+      - key: APP
+        value: social-ocr
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: RATE_LIMIT_PER_HOUR
+        value: "15"

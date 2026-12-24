@@ -89,6 +89,12 @@ export function headerBlock(headers: Record<string, string>): string {
 /** Shrink any image or video frame to a JPEG, read from a URL, a file, or a Buffer. */
 export function grabJpeg(source: string | Buffer, headers: Record<string, string>, seekSeconds?: number, maxSide = MAX_IMAGE_SIDE): Promise<Buffer | null> {
   const args = ["-hide_banner", "-loglevel", "error"];
+  if (typeof source !== "string") {
+    // ffmpeg guesses the format, and a "picture" could really be a playlist that
+    // makes it open other addresses. Accept images only, and no other protocol.
+    if (!isImage(source)) return Promise.resolve(null);
+    args.push("-protocol_whitelist", "pipe");
+  }
   if (typeof source === "string" && /^https?:/i.test(source)) {
     // Network protocols only, so a playlist can't point ffmpeg at local files.
     args.push("-protocol_whitelist", "http,https,httpproxy,tcp,tls,crypto");
@@ -104,6 +110,18 @@ export function grabJpeg(source: string | Buffer, headers: Record<string, string
     "pipe:1",
   );
   return run(FFMPEG_PATH, args, 20_000, typeof source === "string" ? undefined : source);
+}
+
+/** JPEG, PNG, GIF, WebP, AVIF or HEIC, judged by content rather than name. */
+export function isImage(b: Buffer): boolean {
+  const ascii = (from: number, to: number) => b.toString("latin1", from, to);
+  return (
+    (b[0] === 0xff && b[1] === 0xd8) ||
+    ascii(1, 4) === "PNG" ||
+    ascii(0, 4) === "GIF8" ||
+    (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") ||
+    /^ftyp(avif|avis|heic|heix|mif1)$/.test(ascii(4, 12))
+  );
 }
 
 function formatTime(seconds: number): string {
@@ -155,9 +173,9 @@ export function carouselImageUrls(html: string): string[] {
   return urls.slice(0, MAX_CAROUSEL_IMAGES);
 }
 
-async function carouselVisuals(urls: string[]): Promise<Visual[]> {
+async function carouselVisuals(urls: string[], side?: number): Promise<Visual[]> {
   const headers = { "User-Agent": USER_AGENT, Referer: "https://www.tiktok.com/" };
-  const jpegs = await mapLimit(urls, CONCURRENCY, (u) => grabJpeg(u, headers));
+  const jpegs = await mapLimit(urls, CONCURRENCY, (u) => grabJpeg(u, headers, undefined, side));
   return jpegs.flatMap((buf, i) =>
     buf ? [{ label: `Slide ${i + 1} of ${urls.length}`, data: buf.toString("base64"), mimeType: "image/jpeg" as const }] : [],
   );
@@ -208,9 +226,9 @@ async function resolveStream(pageUrl: string): Promise<StreamInfo | null> {
 }
 
 /** Grab frames from a stream URL (or a local file, for tests). */
-export async function framesFromStream(source: string, headers: Record<string, string>, duration: number): Promise<Visual[]> {
+export async function framesFromStream(source: string, headers: Record<string, string>, duration: number, side?: number): Promise<Visual[]> {
   const times = frameTimes(duration);
-  const jpegs = await mapLimit(times, CONCURRENCY, (t) => grabJpeg(source, headers, t));
+  const jpegs = await mapLimit(times, CONCURRENCY, (t) => grabJpeg(source, headers, t, side));
   const seen = new Set<string>();
   const visuals: Visual[] = [];
   jpegs.forEach((buf, i) => {
@@ -229,12 +247,12 @@ export async function framesFromStream(source: string, headers: Record<string, s
  * Get what the post shows on screen. Never throws: on any failure it returns
  * an empty list and the caller still has the transcript.
  */
-export async function extractVisuals(pageUrl: string, html: string | null): Promise<Visual[]> {
+export async function extractVisuals(pageUrl: string, html: string | null, side?: number): Promise<Visual[]> {
   const started = Date.now();
   try {
     const slideUrls = html ? carouselImageUrls(html) : [];
     if (slideUrls.length) {
-      const visuals = await carouselVisuals(slideUrls);
+      const visuals = await carouselVisuals(slideUrls, side);
       logger.info({ kind: "carousel", count: visuals.length, ms: Date.now() - started }, "Visuals extracted");
       return visuals;
     }
@@ -245,7 +263,7 @@ export async function extractVisuals(pageUrl: string, html: string | null): Prom
       logger.warn({ ms: Date.now() - started }, "Couldn't resolve a video stream for frames");
       return [];
     }
-    const visuals = await framesFromStream(stream.url, stream.headers, stream.duration);
+    const visuals = await framesFromStream(stream.url, stream.headers, stream.duration, side);
     logger.info({ kind: "video", count: visuals.length, duration: stream.duration, ms: Date.now() - started }, "Visuals extracted");
     return visuals;
   } catch (err) {

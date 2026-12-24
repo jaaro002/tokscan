@@ -3,7 +3,7 @@
 
 import { logger } from "./logger";
 import { decodeEntities, htmlToText, parsePage } from "./html";
-import { inspectVideo, transcribe, type Stream } from "./media";
+import { hlsDuration, inspectVideo, transcribe, type Stream } from "./media";
 import { BlockedAddressError, safeFetch, USER_AGENT } from "./safe-fetch";
 import { extractTikTok } from "./tiktok";
 import { MAX_CAROUSEL_IMAGES, CONCURRENCY, framesFromStream, grabJpeg, mapLimit, type Visual } from "./visuals";
@@ -315,13 +315,13 @@ async function readPage(url: string): Promise<PageResult> {
 
 // ── putting it together ───────────────────────────────────────────────────────
 
-async function imageVisuals(images: NonNullable<Found["images"]>): Promise<Visual[]> {
+async function imageVisuals(images: NonNullable<Found["images"]>, side?: number): Promise<Visual[]> {
   const list = images.slice(0, MAX_CAROUSEL_IMAGES);
   const out = await mapLimit(list, CONCURRENCY, async (img, i): Promise<Visual | null> => {
     try {
       const res = await safeFetch(img.url, { maxBytes: 15_000_000 });
       if (res.status !== 200) return null;
-      const jpeg = await grabJpeg(res.body, {});
+      const jpeg = await grabJpeg(res.body, {}, undefined, side);
       return jpeg && {
         label: `Image ${i + 1} of ${list.length}${img.alt ? ` (alt text: ${img.alt})` : ""}`,
         data: jpeg.toString("base64"),
@@ -385,7 +385,13 @@ function unavailable(platform: string | null): string {
   );
 }
 
-export async function extractLink(input: string, options: { visuals?: boolean } = {}): Promise<ExtractionResult> {
+export interface ScanOptions {
+  visuals?: boolean;
+  /** Longest side of returned images, in pixels. Small text needs more. */
+  imageSide?: number;
+}
+
+export async function extractLink(input: string, options: ScanOptions = {}): Promise<ExtractionResult> {
   const started = Date.now();
   let url = normalizeUrl(input);
   if (!url) return { ok: false, error: "That doesn't look like a link. Paste the full address of a public post or page." };
@@ -409,8 +415,8 @@ export async function extractLink(input: string, options: { visuals?: boolean } 
       }
     }
     const result = gathered
-      ? await finish(url, platform, gathered.found, visualsWanted)
-      : await finishTikTok(url, visualsWanted);
+      ? await finish(url, platform, gathered.found, visualsWanted, options.imageSide)
+      : await finishTikTok(url, visualsWanted, options.imageSide);
     logger.info({ platform, ok: result.ok, ms: Date.now() - started }, "Link scanned");
     return result;
   } catch (err) {
@@ -420,8 +426,8 @@ export async function extractLink(input: string, options: { visuals?: boolean } 
   }
 }
 
-async function finishTikTok(url: string, visualsWanted: boolean): Promise<ExtractionResult> {
-  const result = await extractTikTok(url, { visuals: visualsWanted });
+async function finishTikTok(url: string, visualsWanted: boolean, imageSide?: number): Promise<ExtractionResult> {
+  const result = await extractTikTok(url, { visuals: visualsWanted, imageSide });
   if (!result) return { ok: false, error: unavailable("TikTok") };
   const { metadata, visuals } = result;
   const isPhoto = /\/photo\//i.test(url);
@@ -454,18 +460,23 @@ async function finishTikTok(url: string, visualsWanted: boolean): Promise<Extrac
   };
 }
 
-async function finish(url: string, platform: string | null, found: Found | null, visualsWanted: boolean): Promise<ExtractionResult> {
+async function finish(url: string, platform: string | null, found: Found | null, visualsWanted: boolean, imageSide?: number): Promise<ExtractionResult> {
   if (!found || !(found.text || found.title || found.images?.length || found.video || found.captions)) {
     return { ok: false, error: unavailable(platform) };
   }
   const notes = [...(found.notes ?? [])];
   const images = found.images ?? [];
+  if (found.video && !found.video.duration && /\.m3u8/.test(found.video.url)) {
+    const duration = await hlsDuration(found.video.url);
+    found.video = { ...found.video, duration };
+    if (found.audio) found.audio = { ...found.audio, duration };
+  }
 
   const [heard, visuals] = await Promise.all([
     !found.captions && found.audio ? transcribe(found.audio) : null,
     !visualsWanted ? [] : Promise.all([
-      imageVisuals(images),
-      found.video ? framesFromStream(found.video.url, found.video.headers, found.video.duration) : [],
+      imageVisuals(images, imageSide),
+      found.video ? framesFromStream(found.video.url, found.video.headers, found.video.duration, imageSide) : [],
     ]).then((v) => v.flat()),
   ]);
   if (heard?.note) notes.push(heard.note);

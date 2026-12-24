@@ -7,6 +7,8 @@ import {
 } from "./extract";
 import { parsePage } from "./html";
 import { parseJson3, pickCaptionTrack, pickStreams, reserveMinutes } from "./media";
+import { grabJpeg, isImage } from "./visuals";
+import { linksIn } from "../routes/ocr";
 import { isPublicAddress, safeFetch } from "./safe-fetch";
 
 test("detects platforms by real hostname", () => {
@@ -160,4 +162,17 @@ test("stops speech-to-text at the daily allowance", () => {
   assert.equal(reserveMinutes(6, 10), true);
   assert.equal(reserveMinutes(6, 10), false);
   assert.equal(reserveMinutes(4, 10), true);
+});
+
+test("opens only real images, not playlists dressed up as one", async () => {
+  const playlist = Buffer.from("#EXTM3U\n#EXTINF:1,\nhttp://127.0.0.1/secret.ts\n");
+  assert.equal(isImage(playlist), false);
+  assert.equal(await grabJpeg(playlist, {}), null);
+  assert.equal(isImage(Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'/>")), false);
+  assert.equal(isImage(Buffer.from([0xff, 0xd8, 0xff, 0xe0])), true);
+});
+
+test("finds shared links once, without trailing punctuation or the post itself", () => {
+  assert.deepEqual(linksIn("See https://a.example/x. Also (https://b.example/y) and https://a.example/x, https://me.example/", "https://me.example/"), ["https://a.example/x", "https://b.example/y"]);
+  assert.deepEqual(linksIn(null, null), []);
 });

@@ -368,7 +368,7 @@ export interface TikTokExtraction {
 
 export async function extractTikTok(
   url: string,
-  options: { visuals?: boolean } = {},
+  options: { visuals?: boolean; imageSide?: number } = {},
 ): Promise<TikTokExtraction | null> {
   const videoId = extractVideoId(url);
   const [html, oembedData] = await Promise.all([fetchPageHtml(url), tryOembed(url)]);
@@ -377,7 +377,7 @@ export async function extractTikTok(
   // Frames are pulled alongside the transcript, so they add little wait.
   const [transcript, visuals] = await Promise.all([
     tryGetTranscript(url, html, videoId),
-    options.visuals ? extractVisuals(url, html) : Promise.resolve([] as Visual[]),
+    options.visuals ? extractVisuals(url, html, options.imageSide) : Promise.resolve([] as Visual[]),
   ]);
   return { metadata, transcript, visuals };
 }
