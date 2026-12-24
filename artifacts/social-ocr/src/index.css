@@ -28,9 +28,9 @@ main { flex: 1; padding: clamp(2.5rem, 9vh, 5.5rem) 0 4rem; }
 .brand { font-weight: 800; }
 
 h1 { font-size: clamp(2.4rem, 7.5vw, 4.5rem); line-height: 1.04; letter-spacing: -0.025em; font-weight: 800; max-width: 13ch; }
-.selected { position: relative; background: var(--selection); padding: 0 0.06em; }
+.selected { display: inline-block; position: relative; background: var(--selection); padding: 0 0.06em; }
 .selected::before, .selected::after { content: ""; position: absolute; width: 3px; top: 0; bottom: 0; background: var(--blue); }
-.selected::before { left: -3px; box-shadow: 0 0 0 0 var(--blue); }
+.selected::before { left: -3px; }
 .selected::after { right: -3px; }
 .lede { max-width: 36rem; margin-top: 1.25rem; color: var(--soft); font-size: 1.1875rem; }
 

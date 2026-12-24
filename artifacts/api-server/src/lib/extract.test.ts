@@ -5,8 +5,9 @@ import { after, before, test } from "node:test";
 import {
   detectPlatform, extractLink, isWall, normalizeUrl, parseBluesky, parseFxTweet, parseInstagramEmbed, parseReddit,
 } from "./extract";
+import { withFallback } from "./ai";
 import { parsePage } from "./html";
-import { parseJson3, pickCaptionTrack, pickStreams, reserveMinutes } from "./media";
+import { parseJson3, photosIn, pickCaptionTrack, pickStreams, reserveMinutes } from "./media";
 import { grabJpeg, isImage } from "./visuals";
 import { linksIn } from "../routes/ocr";
 import { isPublicAddress, safeFetch } from "./safe-fetch";
@@ -175,4 +176,27 @@ test("opens only real images, not playlists dressed up as one", async () => {
 test("finds shared links once, without trailing punctuation or the post itself", () => {
   assert.deepEqual(linksIn("See https://a.example/x. Also (https://b.example/y) and https://a.example/x, https://me.example/", "https://me.example/"), ["https://a.example/x", "https://b.example/y"]);
   assert.deepEqual(linksIn(null, null), []);
+});
+
+test("moves to the second AI model when the first is busy, then tries it again later", async () => {
+  const used: string[] = [];
+  let status: number | undefined = 429;
+  const send = async (model: string) => {
+    used.push(model);
+    if (model === "a" && status !== 200) throw Object.assign(new Error("no"), { status });
+    return {} as never;
+  };
+  await withFallback(["a", "b"], send, 1_000);
+  await withFallback(["a", "b"], send, 2_000);
+  assert.deepEqual(used, ["a", "b", "b"]);
+  status = 200;
+  await withFallback(["a", "b"], send, 1_000_000);
+  assert.equal(used.at(-1), "a");
+  status = 401; // a bad key fails everywhere, so don't hide it
+  await assert.rejects(withFallback(["a", "b"], send, 2_000_000));
+});
+
+test("collects photos from a mixed Instagram carousel, but not video covers", () => {
+  assert.deepEqual(photosIn({ entries: [{ thumbnail: "p1", formats: [] }, { thumbnail: "cover", formats: [{}] }, null, { thumbnail: "p2" }] }), ["p1", "p2"]);
+  assert.deepEqual(photosIn({ thumbnail: "cover", formats: [{}] }), []);
 });

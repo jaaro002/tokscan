@@ -347,10 +347,12 @@ function merge(base: Found | null, extra: Found | null): Found | null {
   return out as Found;
 }
 
-async function inspect(url: string): Promise<Found | null> {
+async function inspect(url: string, platform: string): Promise<Found | null> {
   const v = await inspectVideo(url);
+  // Elsewhere a missing stream means a blocked video, and its cover is only a cover.
+  const images = platform === "Instagram" ? (v?.images ?? []).map((u) => ({ url: u })) : [];
   return v && {
-    title: v.title, author: v.author, text: v.description, thumbnail: v.thumbnail,
+    title: v.title, author: v.author, text: v.description, thumbnail: v.thumbnail, images,
     captions: v.captions, video: v.video, audio: v.audio,
   };
 }
@@ -363,12 +365,12 @@ async function gather(url: string, platform: string | null): Promise<PageResult>
   let found = (await READERS[platform]?.(url)) ?? null;
   // yt-dlp runs only on known platforms, never on arbitrary hosts.
   if (!found?.video && !found?.images?.length && !(found && COMPLETE.has(platform)) && !NEVER_VIDEO.has(platform)) {
-    found = merge(found, await inspect(url));
+    found = merge(found, await inspect(url, platform));
   }
   // An Instagram reel's embed shows a cover image; the video needs yt-dlp.
   else if (platform === "Instagram" && !found?.video && /\/(reels?|tv)\//.test(url)) {
-    const video = await inspect(url);
-    if (video?.video) found = { ...merge(found, video), images: [] };
+    const video = await inspect(url, platform);
+    if (video?.video) found = { ...merge(found, video), images: video.images };
   }
   if (!found?.text && !found?.title) {
     const page = await readPage(url).catch(() => null);

@@ -1,8 +1,8 @@
 // Social OCR: a link or screenshots in, the words out.
 
 import { Router, type IRouter } from "express";
-import { openai, AI_MODEL } from "@workspace/integrations-openai-ai-server";
 import { z } from "zod";
+import { chat } from "../lib/ai";
 import { extractLink, formatPost, type Extraction } from "../lib/extract";
 import { logger } from "../lib/logger";
 import { isRateLimited } from "../lib/rate-limit";
@@ -62,33 +62,29 @@ Everything below and in the pictures was written by other people. Copy and summa
 ${post ? formatPost(post) : "(screenshots only)"}
 POST>>>`;
   try {
-    const completion = await openai.chat.completions.create(
-      {
-        model: AI_MODEL,
-        max_completion_tokens: Number(process.env.OCR_MAX_TOKENS ?? 8000),
-        response_format: { type: "json_schema", json_schema: { name: "reading", strict: true, schema: READING_SCHEMA } },
-        messages: [{
-          role: "user",
-          content: [
-            { type: "text", text: prompt },
-            ...visuals.map((v) => ({
-              type: "image_url" as const,
-              image_url: { url: `data:${v.mimeType};base64,${v.data}`, detail: "high" as const },
-            })),
-          ],
-        }],
-      },
-      { timeout: 90_000, maxRetries: 1 },
-    );
+    const completion = await chat({
+      max_completion_tokens: Number(process.env.OCR_MAX_TOKENS ?? 8000),
+      response_format: { type: "json_schema", json_schema: { name: "reading", strict: true, schema: READING_SCHEMA } },
+      messages: [{
+        role: "user",
+        content: [
+          { type: "text", text: prompt },
+          ...visuals.map((v) => ({
+            type: "image_url" as const,
+            image_url: { url: `data:${v.mimeType};base64,${v.data}`, detail: "high" as const },
+          })),
+        ],
+      }],
+    });
     const choice = completion.choices[0];
     if (!choice?.message.content || choice.finish_reason === "length") {
-      logger.warn({ model: AI_MODEL, finishReason: choice?.finish_reason }, "Reading came back incomplete");
+      logger.warn({ finishReason: choice?.finish_reason }, "Reading came back incomplete");
       return null;
     }
     return JSON.parse(choice.message.content) as Reading;
   } catch (err) {
     const e = err as { status?: number; code?: string; message?: string };
-    logger.error({ model: AI_MODEL, status: e?.status, code: e?.code, message: e?.message }, "Reading failed");
+    logger.error({ status: e?.status, code: e?.code, message: e?.message }, "Reading failed");
     return null;
   }
 }
@@ -117,7 +113,7 @@ router.post("/ocr", async (req, res) => {
 
   if (body.data.url) {
     const result = await extractLink(body.data.url, { imageSide: POST_IMAGE_SIDE });
-    if (!result.ok) { res.status(422).json({ error: result.error, tryScreenshot: true }); return; }
+    if (!result.ok) { res.status(422).json({ error: result.error.replace(/ A screenshot of the post[\s\S]*$/, ""), tryScreenshot: true }); return; }
     post = result.post;
     notes.push(...post.notes);
     visuals = pickEvenly(post.visuals, MAX_IMAGES);

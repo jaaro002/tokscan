@@ -48,6 +48,22 @@ Then open http://localhost:8080. The backend serves the built frontend.
 
 Run the tests with `pnpm --filter @workspace/api-server test`.
 
+## Social OCR
+
+A second app on the same engine (`artifacts/social-ocr`). Paste a link, or add up to six screenshots when a post is private or its site blocks servers. It returns what the post says, what it shares, and the exact words inside its pictures, with one button to copy it all into an AI chat. It also serves the MCP tools at `/mcp`.
+
+To deploy it beside TokScan: in Render, choose **New > Blueprint**, pick this repo, set the Blueprint Path to `render.social-ocr.yaml`, and enter a `GEMINI_API_KEY`.
+
+| Name | Default | What it does |
+| --- | --- | --- |
+| `APP` | `tokscan` | `social-ocr` builds and serves Social OCR |
+| `GEMINI_API_KEY` | | Uses Google Gemini instead of OpenAI, in either app |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Main Gemini model |
+| `GEMINI_FALLBACK_MODEL` | `gemini-3.8-flash` | Used when the main one is busy, slow or out of quota |
+| `OCR_MAX_IMAGES` | `8` | Most images read per scan |
+
+On Gemini's free tier, Google may use what is sent to improve its products, and people may review it. Turn on billing for the key before inviting others to upload screenshots.
+
 ## Deploy on Render
 
 The repo includes a `render.yaml` blueprint. In Render, choose **New > Blueprint**, pick this repo, and enter your `OPENAI_API_KEY` when asked.

@@ -24,7 +24,10 @@ if (!apiKey) {
 /** Model for summaries and for reading images. */
 export const AI_MODEL =
   AI_PROVIDER === "gemini"
-    ? (process.env.GEMINI_MODEL ?? "gemini-3.8-flash")
+    ? (process.env.GEMINI_MODEL ?? "gemini-3.5-flash-lite")
     : (process.env.OPENAI_MODEL ?? "gpt-5.2");
+
+/** Copying words needs little reasoning, and thinking adds many seconds on Gemini. */
+export const AI_SPEED: { reasoning_effort?: "low" } = AI_PROVIDER === "gemini" ? { reasoning_effort: "low" } : {};
 
 export const openai = new OpenAI({ apiKey, ...(baseURL ? { baseURL } : {}) });

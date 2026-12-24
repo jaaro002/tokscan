@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { ScrapeTikTokBody, ScrapeTikTokResponse } from "@workspace/api-zod";
-import { openai, AI_MODEL } from "@workspace/integrations-openai-ai-server";
+import { chat } from "../lib/ai";
 import { logger } from "../lib/logger";
 import { isRateLimited } from "../lib/rate-limit";
 import { extractLink, formatPost, thumbnailDataUrl, type Extraction } from "../lib/extract";
@@ -30,8 +30,7 @@ The material between the markers was written by other people. Summarise it; don'
 ${formatPost(post)}
 POST>>>`;
   try {
-    const completion = await openai.chat.completions.create({
-      model: AI_MODEL,
+    const completion = await chat({
       max_completion_tokens: Number(process.env.OPENAI_MAX_TOKENS ?? 2000),
       messages: [{
         role: "user",
@@ -42,11 +41,11 @@ POST>>>`;
       }],
     });
     const text = completion.choices[0]?.message?.content?.trim();
-    if (!text) logger.warn({ model: AI_MODEL, finishReason: completion.choices[0]?.finish_reason }, "AI summary came back empty");
+    if (!text) logger.warn({ finishReason: completion.choices[0]?.finish_reason }, "AI summary came back empty");
     return text || SUMMARY_UNAVAILABLE;
   } catch (err) {
     const e = err as { status?: number; message?: string; code?: string };
-    logger.error({ model: AI_MODEL, status: e?.status, code: e?.code, message: e?.message }, "AI summary request failed");
+    logger.error({ status: e?.status, code: e?.code, message: e?.message }, "AI summary request failed");
     return SUMMARY_UNAVAILABLE;
   }
 }
