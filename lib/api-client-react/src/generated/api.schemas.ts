@@ -10,7 +10,7 @@ export interface HealthStatus {
 }
 
 export interface ScrapeRequest {
-  /** TikTok video or slideshow URL */
+  /** Link to a public post, video or page */
   url: string;
 }
 
@@ -21,18 +21,24 @@ export interface ScrapeResponse {
   author?: string | null;
   /** Video description or caption */
   description?: string | null;
-  /** Thumbnail image URL */
+  /** Cover image as a data URL */
   thumbnail?: string | null;
   /** Raw combined caption text */
   rawCaption: string;
-  /** Data source used (oembed or page) */
+  /** Where the data came from */
   source: string;
   /** AI-generated summary of the content */
   summary: string;
   /** Full audio transcript of the video (if available) */
   transcript?: string | null;
-  /** How the transcript was obtained (whisper or null) */
+  /** How the transcript was obtained (captions, speech-to-text or null) */
   transcriptSource?: string | null;
+  /** Platform name, or the site's hostname */
+  platform: string;
+  /** What is missing from the scan and why */
+  notes: string[];
+  /** Everything found, as plain text to paste into an LLM chat */
+  chatText: string;
 }
 
 export interface ErrorResponse {

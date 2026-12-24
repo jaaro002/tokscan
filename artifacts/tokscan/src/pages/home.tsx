@@ -11,18 +11,15 @@ import {
   FileText,
   ExternalLink,
   AlertTriangle,
-  Images,
+  Copy,
   Mic,
   History,
 } from "lucide-react";
 
-function isSlideshowUrl(url: string): boolean {
-  return /tiktok\.com\/@[^/]+\/photo\//i.test(url);
-}
-
 export default function Home() {
   const [url, setUrl] = useState("");
   const [fullTextOpen, setFullTextOpen] = useState(false);
+  const [scannedUrl, setScannedUrl] = useState("");
   const { toast } = useToast();
 
   const { mutate, isPending, data, error } = useScrapeTikTok({
@@ -31,16 +28,16 @@ export default function Home() {
         setFullTextOpen(false);
         toast({
           title: "Extraction Complete",
-          description: "Successfully extracted TikTok content.",
+          description: "Your link is ready to read or copy.",
         });
       },
       onError: (err: any) => {
         toast({
           title: "Extraction Failed",
           description:
-            err?.response?.data?.error ||
+            err?.data?.error ||
             err.message ||
-            "Failed to parse TikTok URL",
+            "Couldn't read that link",
           variant: "destructive",
         });
       },
@@ -50,15 +47,22 @@ export default function Home() {
   const onSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!url.trim()) return;
+    setScannedUrl(/^https?:\/\//i.test(url.trim()) ? url.trim() : `https://${url.trim()}`);
     mutate({ data: { url: url.trim() } });
   };
 
-  const slideshowWarning = isSlideshowUrl(url);
+  const copyForChat = async () => {
+    if (!data) return;
+    try {
+      await navigator.clipboard.writeText(data.chatText);
+      toast({ title: "Copied", description: "Paste it into Claude, ChatGPT or any other chat." });
+    } catch {
+      toast({ title: "Couldn't copy", description: "Your browser blocked the clipboard.", variant: "destructive" });
+    }
+  };
+
   const transcript = data?.transcript ?? null;
-  const rawCaption = [data?.description, data?.rawCaption]
-    .filter(Boolean)
-    .join("\n\n")
-    .trim();
+  const rawCaption = (data?.rawCaption ?? "").trim();
   const hasTranscript = !!transcript && transcript.length > 10;
   const hasMeaningfulFullText = !!(transcript || rawCaption);
 
@@ -115,7 +119,7 @@ export default function Home() {
 
           {/* Subheadline */}
           <p style={{ color: "rgba(255,255,255,0.45)", fontSize: "1.05rem", fontWeight: 400 }}>
-            Paste any TikTok link — get the full story in seconds.
+            Paste any social media link and get what it says, shares and shows, ready for your AI chat.
           </p>
         </motion.div>
 
@@ -150,10 +154,14 @@ export default function Home() {
               <Link2 className="w-5 h-5" style={{ color: "rgba(255,255,255,0.3)" }} />
             </div>
             <input
-              type="url"
+              type="text"
+              inputMode="url"
+              autoCapitalize="off"
+              autoCorrect="off"
+              aria-label="Link to scan"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
-              placeholder="https://www.tiktok.com/@user/video/123..."
+              placeholder="Paste a link from any platform"
               disabled={isPending}
               style={{
                 flex: 1,
@@ -207,41 +215,15 @@ export default function Home() {
           </div>
         </motion.form>
 
-        {/* Slideshow warning */}
-        <AnimatePresence>
-          {slideshowWarning && (
-            <motion.div
-              initial={{ opacity: 0, y: -6, height: 0 }}
-              animate={{ opacity: 1, y: 0, height: "auto" }}
-              exit={{ opacity: 0, y: -6, height: 0 }}
-              transition={{ duration: 0.22 }}
-              className="w-full mb-3 overflow-hidden"
-            >
-              <div className="flex items-start gap-3 px-5 py-4 rounded-2xl"
-                style={{ background: "rgba(251,191,36,0.08)", border: "1px solid rgba(251,191,36,0.25)", color: "rgba(251,191,36,0.9)" }}
-              >
-                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                <p className="text-sm leading-relaxed">
-                  <strong>Slideshow detected.</strong> Results are based on the caption only — individual slide text is not accessible.
-                </p>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
         {/* Hint */}
         <motion.p
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 0.35 }}
-          className="flex items-center gap-2 text-xs mb-16"
-          style={{ color: "rgba(255,255,255,0.25)" }}
+          className="flex items-center justify-center flex-wrap gap-2 text-xs text-center mb-16"
+          style={{ color: "rgba(255,255,255,0.45)" }}
         >
-          <Video className="w-3.5 h-3.5" />
-          Works best with video posts
-          <span style={{ color: "rgba(255,255,255,0.15)" }}>·</span>
-          <Images className="w-3.5 h-3.5" />
-          Carousels may have limited results
+          TikTok, YouTube, Instagram, X, Reddit, Facebook, Threads, LinkedIn, Bluesky and more. Public posts only.
         </motion.p>
 
         {/* Loading State */}
@@ -305,19 +287,18 @@ export default function Home() {
                   {data.thumbnail ? (
                     <div className="relative shrink-0 group">
                       <img
-                        src={`/api/proxy-image?url=${encodeURIComponent(data.thumbnail)}`}
-                        alt="TikTok Thumbnail"
+                        src={data.thumbnail}
+                        alt={`Cover image from the ${data.platform} post`}
                         className="w-28 h-28 md:w-40 md:h-40 object-cover rounded-xl"
                         style={{ border: "1px solid rgba(255,255,255,0.08)" }}
-                        onError={(e) => { (e.target as HTMLImageElement).src = data.thumbnail || ""; }}
                       />
                       <a
-                        href={url}
+                        href={scannedUrl}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="absolute bottom-2 right-2 p-1.5 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity"
                         style={{ background: "rgba(0,0,0,0.75)" }}
-                        title="Open on TikTok"
+                        title="Open the original"
                       >
                         <ExternalLink className="w-3.5 h-3.5 text-white" />
                       </a>
@@ -335,9 +316,12 @@ export default function Home() {
                   <div className="flex flex-col flex-1 gap-5 min-w-0">
                     <div>
                       <h2 className="font-display font-bold text-white mb-1.5" style={{ fontSize: "1.45rem" }}>
-                        {data.author ? `@${data.author}` : "Unknown Creator"}
+                        {data.author || data.title || data.platform}
                       </h2>
-                      {data.title && (
+                      <p className="text-xs font-semibold uppercase tracking-widest mb-1.5" style={{ color: "#00d4c8" }}>
+                        {data.platform}
+                      </p>
+                      {data.author && data.title && (
                         <p className="text-sm line-clamp-1" style={{ color: "rgba(255,255,255,0.4)" }}>
                           {data.title}
                         </p>
@@ -363,7 +347,7 @@ export default function Home() {
                         >
                           <Sparkles className="w-3.5 h-3.5" /> AI Summary
                         </p>
-                        <p className="text-base leading-relaxed" style={{ color: "rgba(255,255,255,0.85)" }}>
+                        <p className="text-base leading-relaxed whitespace-pre-wrap" style={{ color: "rgba(255,255,255,0.85)" }}>
                           {data.summary}
                         </p>
                       </div>
@@ -371,7 +355,27 @@ export default function Home() {
                   </div>
                 </div>
 
-                {/* Full Video Text expand */}
+                {data.notes.length > 0 && (
+                  <ul className="mt-5 space-y-1.5 text-sm" style={{ color: "rgba(251,191,36,0.9)" }}>
+                    {data.notes.map((note) => (
+                      <li key={note} className="flex items-start gap-2">
+                        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                        {note}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                <button
+                  type="button"
+                  onClick={copyForChat}
+                  className="mt-6 w-full md:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full text-sm font-semibold"
+                  style={{ background: "#00d4c8", color: "#0a0a0f" }}
+                >
+                  <Copy className="w-4 h-4" /> Copy for your AI chat
+                </button>
+
+                {/* Full text expand */}
                 {hasMeaningfulFullText && (
                   <div className="mt-7 pt-7" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
                     <button
@@ -381,7 +385,7 @@ export default function Home() {
                     >
                       <span className="flex items-center gap-2 font-display font-bold" style={{ fontSize: "1rem", color: "rgba(255,255,255,0.85)" }}>
                         <Mic className="w-4.5 h-4.5" style={{ color: "#00d4c8" }} />
-                        Full Video Text
+                        Full Text
                         {hasTranscript && (
                           <span
                             className="ml-1 px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider"
@@ -391,7 +395,7 @@ export default function Home() {
                               color: "#00d4c8",
                             }}
                           >
-                            Auto-Captions
+                            {data.transcriptSource === "captions" ? "Captions" : "Speech to text"}
                           </span>
                         )}
                       </span>
@@ -454,7 +458,7 @@ export default function Home() {
                                   <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest mb-3"
                                     style={{ color: "rgba(255,255,255,0.4)" }}
                                   >
-                                    <FileText className="w-3.5 h-3.5" /> Creator's Caption
+                                    <FileText className="w-3.5 h-3.5" /> Post Text
                                   </p>
                                   <p className="text-sm leading-relaxed whitespace-pre-wrap" style={{ color: "rgba(255,255,255,0.5)" }}>
                                     {rawCaption}
@@ -489,6 +493,7 @@ export default function Home() {
       </footer>
 
       <style>{`
+        html, body { overflow-x: clip; }
         @keyframes spin { to { transform: rotate(360deg); } }
         input::placeholder { color: rgba(255,255,255,0.22); }
         input:focus { outline: none; }

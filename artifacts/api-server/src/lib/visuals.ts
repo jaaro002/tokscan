@@ -21,12 +21,12 @@ export interface Visual {
   mimeType: "image/jpeg";
 }
 
-const FFMPEG_PATH =
+export const FFMPEG_PATH =
   process.env.FFMPEG_PATH ??
   [join(process.cwd(), "bin", "ffmpeg")].find((p) => existsSync(p)) ??
   "ffmpeg";
 
-const YTDLP_PATH =
+export const YTDLP_PATH =
   process.env.YTDLP_PATH ??
   [
     join(process.cwd(), "bin", "yt-dlp"),
@@ -35,27 +35,31 @@ const YTDLP_PATH =
   "yt-dlp";
 
 const MAX_VIDEO_FRAMES = Number(process.env.MAX_VIDEO_FRAMES ?? 8);
-const MAX_CAROUSEL_IMAGES = Number(process.env.MAX_CAROUSEL_IMAGES ?? 12);
+export const MAX_CAROUSEL_IMAGES = Number(process.env.MAX_CAROUSEL_IMAGES ?? 12);
 /** Longest side of each image, in pixels. */
 const MAX_IMAGE_SIDE = 720;
 /** Frames grabbed at once; each ffmpeg uses some memory on a small server. */
-const CONCURRENCY = 2;
+export const CONCURRENCY = 2;
 const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 
 // ── small helpers ─────────────────────────────────────────────────────────────
 
-function run(cmd: string, args: string[], timeoutMs: number): Promise<Buffer | null> {
+export function run(cmd: string, args: string[], timeoutMs: number, input?: Buffer): Promise<Buffer | null> {
   return new Promise((resolve) => {
     let proc: ReturnType<typeof spawn>;
     try {
-      proc = spawn(cmd, args, { stdio: ["ignore", "pipe", "ignore"] });
+      proc = spawn(cmd, args, { stdio: [input ? "pipe" : "ignore", "pipe", "ignore"] });
     } catch {
       resolve(null);
       return;
     }
     const chunks: Buffer[] = [];
     const timer = setTimeout(() => proc.kill("SIGKILL"), timeoutMs);
+    if (input && proc.stdin) {
+      proc.stdin.on("error", () => {}); // the process may exit before reading it all
+      proc.stdin.end(input);
+    }
     proc.stdout?.on("data", (c: Buffer) => chunks.push(c));
     proc.on("error", () => { clearTimeout(timer); resolve(null); });
     proc.on("close", (code) => {
@@ -65,7 +69,7 @@ function run(cmd: string, args: string[], timeoutMs: number): Promise<Buffer | n
   });
 }
 
-async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T, i: number) => Promise<R>): Promise<R[]> {
+export async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T, i: number) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);
   let next = 0;
   const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
@@ -78,26 +82,28 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T, i: number
   return out;
 }
 
-function headerBlock(headers: Record<string, string>): string {
+export function headerBlock(headers: Record<string, string>): string {
   return Object.entries(headers).map(([k, v]) => `${k}: ${v}\r\n`).join("");
 }
 
-/** Shrink any image or video frame to a JPEG, read straight from a URL. */
-function grabJpeg(source: string, headers: Record<string, string>, seekSeconds?: number): Promise<Buffer | null> {
+/** Shrink any image or video frame to a JPEG, read from a URL, a file, or a Buffer. */
+export function grabJpeg(source: string | Buffer, headers: Record<string, string>, seekSeconds?: number, maxSide = MAX_IMAGE_SIDE): Promise<Buffer | null> {
   const args = ["-hide_banner", "-loglevel", "error"];
-  if (/^https?:/i.test(source)) {
+  if (typeof source === "string" && /^https?:/i.test(source)) {
+    // Network protocols only, so a playlist can't point ffmpeg at local files.
+    args.push("-protocol_whitelist", "http,https,httpproxy,tcp,tls,crypto");
     args.push("-headers", headerBlock(headers), "-rw_timeout", "15000000");
   }
   // -ss before -i seeks in the input, so only the bytes near that point are read.
   if (seekSeconds !== undefined) args.push("-ss", seekSeconds.toFixed(2));
   args.push(
-    "-i", source,
+    "-i", typeof source === "string" ? source : "pipe:0",
     "-frames:v", "1",
-    "-vf", `scale='min(${MAX_IMAGE_SIDE},iw)':'min(${MAX_IMAGE_SIDE},ih)':force_original_aspect_ratio=decrease`,
+    "-vf", `scale='min(${maxSide},iw)':'min(${maxSide},ih)':force_original_aspect_ratio=decrease`,
     "-f", "image2pipe", "-vcodec", "mjpeg", "-q:v", "5",
     "pipe:1",
   );
-  return run(FFMPEG_PATH, args, 20_000);
+  return run(FFMPEG_PATH, args, 20_000, typeof source === "string" ? undefined : source);
 }
 
 function formatTime(seconds: number): string {

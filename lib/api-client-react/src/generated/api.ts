@@ -109,8 +109,8 @@ export function useHealthCheck<
 }
 
 /**
- * Fetches metadata and content from a TikTok video or slideshow URL
- * @summary Scrape TikTok URL
+ * Reads a public social media post or web page
+ * @summary Scan any public link
  */
 export const getScrapeTikTokUrl = () => {
   return `/api/scrape`;
@@ -173,7 +173,7 @@ export type ScrapeTikTokMutationBody = BodyType<ScrapeRequest>;
 export type ScrapeTikTokMutationError = ErrorType<ErrorResponse>;
 
 /**
- * @summary Scrape TikTok URL
+ * @summary Scan any public link
  */
 export const useScrapeTikTok = <
   TError = ErrorType<ErrorResponse>,

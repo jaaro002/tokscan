@@ -11,7 +11,7 @@ tags:
   - name: health
     description: Health operations
   - name: tokscan
-    description: TikTok scanning operations
+    description: Link scanning operations
 paths:
   /healthz:
     get:
@@ -30,8 +30,8 @@ paths:
     post:
       operationId: scrapeTikTok
       tags: [tokscan]
-      summary: Scrape TikTok URL
-      description: Fetches metadata and content from a TikTok video or slideshow URL
+      summary: Scan any public link
+      description: Reads a public social media post or web page
       requestBody:
         required: true
         content:
@@ -40,7 +40,7 @@ paths:
               $ref: "#/components/schemas/ScrapeRequest"
       responses:
         "200":
-          description: Scraped TikTok data
+          description: What the post says and shows
           content:
             application/json:
               schema:
@@ -52,7 +52,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "502":
-          description: Could not fetch TikTok data
+          description: The link could not be read
           content:
             application/json:
               schema:
@@ -71,7 +71,7 @@ components:
       properties:
         url:
           type: string
-          description: TikTok video or slideshow URL
+          description: Link to a public post, video or page
       required:
         - url
     ScrapeResponse:
@@ -92,13 +92,13 @@ components:
         thumbnail:
           type: string
           nullable: true
-          description: Thumbnail image URL
+          description: Cover image as a data URL
         rawCaption:
           type: string
           description: Raw combined caption text
         source:
           type: string
-          description: Data source used (oembed or page)
+          description: Where the data came from
         summary:
           type: string
           description: AI-generated summary of the content
@@ -109,11 +109,25 @@ components:
         transcriptSource:
           type: string
           nullable: true
-          description: How the transcript was obtained (whisper or null)
+          description: How the transcript was obtained (captions, speech-to-text or null)
+        platform:
+          type: string
+          description: Platform name, or the site's hostname
+        notes:
+          type: array
+          items:
+            type: string
+          description: What is missing from the scan and why
+        chatText:
+          type: string
+          description: Everything found, as plain text to paste into an LLM chat
       required:
         - rawCaption
         - source
         - summary
+        - platform
+        - notes
+        - chatText
     ErrorResponse:
       type: object
       properties:

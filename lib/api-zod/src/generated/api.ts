@@ -16,20 +16,20 @@ export const HealthCheckResponse = zod.object({
 });
 
 /**
- * Fetches metadata and content from a TikTok video or slideshow URL
- * @summary Scrape TikTok URL
+ * Reads a public social media post or web page
+ * @summary Scan any public link
  */
 export const ScrapeTikTokBody = zod.object({
-  url: zod.string().describe("TikTok video or slideshow URL"),
+  url: zod.string().describe("Link to a public post, video or page"),
 });
 
 export const ScrapeTikTokResponse = zod.object({
   title: zod.string().nullish().describe("Video title"),
   author: zod.string().nullish().describe("Author\/creator username"),
   description: zod.string().nullish().describe("Video description or caption"),
-  thumbnail: zod.string().nullish().describe("Thumbnail image URL"),
+  thumbnail: zod.string().nullish().describe("Cover image as a data URL"),
   rawCaption: zod.string().describe("Raw combined caption text"),
-  source: zod.string().describe("Data source used (oembed or page)"),
+  source: zod.string().describe("Where the data came from"),
   summary: zod.string().describe("AI-generated summary of the content"),
   transcript: zod
     .string()
@@ -38,5 +38,14 @@ export const ScrapeTikTokResponse = zod.object({
   transcriptSource: zod
     .string()
     .nullish()
-    .describe("How the transcript was obtained (whisper or null)"),
+    .describe(
+      "How the transcript was obtained (captions, speech-to-text or null)",
+    ),
+  platform: zod.string().describe("Platform name, or the site's hostname"),
+  notes: zod
+    .array(zod.string())
+    .describe("What is missing from the scan and why"),
+  chatText: zod
+    .string()
+    .describe("Everything found, as plain text to paste into an LLM chat"),
 });

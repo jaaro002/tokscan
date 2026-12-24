@@ -7,6 +7,6 @@
  */
 
 export interface ScrapeRequest {
-  /** TikTok video or slideshow URL */
+  /** Link to a public post, video or page */
   url: string;
 }
